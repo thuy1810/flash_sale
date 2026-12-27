@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f5f6f8"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#cbd5e1"/>
+      <stop offset="30%" stop-color="#f8fafc"/>
+      <stop offset="65%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="baseCyl" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d8dee9"/>
+      <stop offset="35%" stop-color="#ffffff"/>
+      <stop offset="75%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <pattern id="mesh" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.4" fill="#64748b" opacity="0.55"/>
+    </pattern>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <ellipse cx="300" cy="528" rx="115" ry="20" fill="url(#shadow)"/>
+  <!-- Bladeless amplifier loop -->
+  <rect x="220" y="68" width="160" height="310" rx="80" fill="url(#silver)" stroke="#94a3b8" stroke-width="2"/>
+  <rect x="246" y="94" width="108" height="258" rx="54" fill="url(#bg)" stroke="#cbd5e1" stroke-width="3"/>
+  <!-- Inner air channel dark rim -->
+  <rect x="252" y="100" width="96" height="246" rx="48" fill="none" stroke="#64748b" stroke-width="2" opacity="0.45"/>
+  <!-- Cylindrical HEPA base -->
+  <rect x="218" y="362" width="164" height="152" rx="16" fill="url(#baseCyl)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Perforated intake band -->
+  <rect x="226" y="390" width="148" height="106" rx="8" fill="url(#mesh)"/>
+  <!-- Small circular OLED display -->
+  <circle cx="300" cy="380" r="15" fill="#0f172a"/>
+  <circle cx="300" cy="380" r="10" fill="none" stroke="#22c55e" stroke-width="2.5"/>
+  <circle cx="300" cy="380" r="3" fill="#38bdf8"/>
+  <!-- Base ring -->
+  <ellipse cx="300" cy="516" rx="86" ry="12" fill="#94a3b8"/>
+</svg>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f5f6f8"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dock" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e222a"/>
+      <stop offset="50%" stop-color="#323845"/>
+      <stop offset="100%" stop-color="#14171d"/>
+    </linearGradient>
+    <linearGradient id="robotTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3a404d"/>
+      <stop offset="50%" stop-color="#1c2028"/>
+      <stop offset="100%" stop-color="#0f1116"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <!-- Dock shadow -->
+  <ellipse cx="350" cy="470" rx="145" ry="26" fill="url(#shadow)"/>
+  <!-- Auto-empty Dock Station -->
+  <rect x="278" y="128" width="188" height="295" rx="22" fill="url(#dock)"/>
+  <rect x="296" y="146" width="152" height="120" rx="12" fill="#272c36" stroke="#475569" stroke-width="1.5"/>
+  <rect x="304" y="280" width="136" height="12" rx="6" fill="#0f172a"/>
+  <circle cx="372" cy="186" r="6" fill="#38bdf8"/>
+  <!-- Dock Ramp -->
+  <path d="M258 408 L484 408 L502 454 L240 454 Z" fill="#232832"/>
+  <!-- Robot Vacuum Shadow -->
+  <ellipse cx="255" cy="488" rx="155" ry="30" fill="url(#shadow)"/>
+  <!-- Robot Side Rim -->
+  <ellipse cx="255" cy="456" rx="146" ry="52" fill="#0d0f13"/>
+  <rect x="109" y="424" width="292" height="32" fill="#181c23"/>
+  <!-- Robot Top Surface -->
+  <ellipse cx="255" cy="424" rx="146" ry="52" fill="url(#robotTop)" stroke="#475569" stroke-width="2"/>
+  <!-- Metallic silver trim -->
+  <ellipse cx="255" cy="424" rx="122" ry="41" fill="none" stroke="#94a3b8" stroke-width="1.5" opacity="0.5"/>
+  <!-- LiDAR Turret -->
+  <ellipse cx="255" cy="410" rx="40" ry="16" fill="#0f1116"/>
+  <rect x="215" y="394" width="80" height="16" fill="#1e222b"/>
+  <ellipse cx="255" cy="394" rx="40" ry="16" fill="#333946" stroke="#94a3b8" stroke-width="1.5"/>
+  <!-- Glowing status LED -->
+  <rect x="239" y="446" width="32" height="5" rx="2.5" fill="#d70018"/>
+</svg>

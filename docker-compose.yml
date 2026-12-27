@@ -1,9 +1,7 @@
-# docker-compose.yml
-version: '3.8'
 services:
   postgres:
-    image: postgres:15-alpine
-    container_name: flash_sale_db
+    image: postgres:16-alpine
+    container_name: efss_postgres
     ports:
       - "5432:5432"
     environment:
@@ -11,6 +9,106 @@ services:
       POSTGRES_PASSWORD: password123
       POSTGRES_DB: flash_sale
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - efss_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d flash_sale"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: efss_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: efss_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: efss
+      RABBITMQ_DEFAULT_PASS: efss_pass123
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: efss_backend
+    ports:
+      - "3001:3001"
+    environment:
+      SERVER_PORT: 3001
+      DB_URL: jdbc:postgresql://postgres:5432/flash_sale
+      DB_USERNAME: admin
+      DB_PASSWORD: password123
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: efss
+      RABBITMQ_PASSWORD: efss_pass123
+      EFSS_REDIS_ENABLED: "true"
+      EFSS_RABBITMQ_ENABLED: "true"
+      JWT_SECRET: efss-super-secret-jwt-key-for-production-min-256-bits-2026
+      WEBHOOK_SECRET: efss-payment-webhook-hmac-secret-2026
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    profiles:
+      - full
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: efss_nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+    profiles:
+      - full
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: efss_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    profiles:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: efss_grafana
+    ports:
+      - "3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: password123
+    depends_on:
+      - prometheus
+    profiles:
+      - monitoring
+
 volumes:
-  postgres_data:
+  efss_postgres_data:

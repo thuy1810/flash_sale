@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f5f6f8"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c2c30"/>
+      <stop offset="50%" stop-color="#19191c"/>
+      <stop offset="100%" stop-color="#0e0e10"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f2d388"/>
+      <stop offset="50%" stop-color="#c99b44"/>
+      <stop offset="100%" stop-color="#8b6623"/>
+    </linearGradient>
+    <pattern id="grille" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#1b1a19"/>
+      <circle cx="3" cy="3" r="1.4" fill="#3a3630"/>
+      <circle cx="8" cy="8" r="1.4" fill="#3a3630"/>
+    </pattern>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <ellipse cx="300" cy="468" rx="220" ry="26" fill="url(#shadow)"/>
+  <!-- Rubber feet -->
+  <rect x="115" y="446" width="32" height="14" rx="5" fill="#141416"/>
+  <rect x="453" y="446" width="32" height="14" rx="5" fill="#141416"/>
+  <!-- Top control brass plate -->
+  <path d="M112 192 L488 192 L470 164 L130 164 Z" fill="url(#brass)"/>
+  <!-- Brass knobs -->
+  <circle cx="210" cy="176" r="14" fill="#1a1a1d" stroke="#f0cf80" stroke-width="3"/>
+  <circle cx="270" cy="176" r="14" fill="#1a1a1d" stroke="#f0cf80" stroke-width="3"/>
+  <circle cx="330" cy="176" r="14" fill="#1a1a1d" stroke="#f0cf80" stroke-width="3"/>
+  <rect x="385" y="169" width="28" height="14" rx="7" fill="#1a1a1d" stroke="#f0cf80" stroke-width="2"/>
+  <circle cx="155" cy="176" r="5" fill="#d70018"/>
+  <!-- Main leather cabinet -->
+  <rect x="92" y="190" width="416" height="260" rx="22" fill="url(#body)"/>
+  <!-- Front grille -->
+  <rect x="114" y="212" width="372" height="216" rx="10" fill="url(#grille)" stroke="url(#brass)" stroke-width="3.5"/>
+  <!-- Bottom brass strip -->
+  <rect x="114" y="408" width="372" height="16" rx="4" fill="url(#brass)"/>
+  <!-- Stylized emblem curve -->
+  <path d="M232 325 C250 288, 275 340, 298 302 C318 274, 336 336, 368 296" fill="none" stroke="url(#brass)" stroke-width="7" stroke-linecap="round"/>
+</svg>

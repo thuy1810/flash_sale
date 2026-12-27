@@ -16,22 +16,19 @@ interface AuthContextType {
     user: User | null;
     isLoading: boolean;
     isAuthenticated: boolean;
-    login: (credentials: LoginCredentials) => Promise<void>;
-    register: (data: RegisterData) => Promise<void>;
-    logout: () => void;
+    isStaff: boolean;
+    login: (credentials: LoginCredentials) => Promise<AuthResponse>;
+    verify2Fa: (challengeToken: string, otpCode: string) => Promise<AuthResponse>;
+    register: (data: RegisterData) => Promise<AuthResponse>;
+    logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-interface AuthProviderProps {
-    children: ReactNode;
-}
-
-export function AuthProvider({ children }: AuthProviderProps) {
+export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // Load user khi mount (nếu có token)
     useEffect(() => {
         const loadUser = async () => {
             const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
@@ -39,41 +36,62 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 setIsLoading(false);
                 return;
             }
-
             try {
                 const response = await api.get<User>(API_ENDPOINTS.PROFILE);
                 setUser(response.data);
             } catch {
-                // Token không hợp lệ -> xóa
                 removeAccessToken();
             } finally {
                 setIsLoading(false);
             }
         };
-
         loadUser();
     }, []);
 
     const login = useCallback(async (credentials: LoginCredentials) => {
         const response = await api.post<AuthResponse>(API_ENDPOINTS.LOGIN, credentials);
-        const { accessToken, user: userData } = response.data;
+        const data = response.data;
+        if (!data.requiresTwoFactor && data.accessToken) {
+            setAccessToken(data.accessToken);
+            setUser(data.user);
+        }
+        return data;
+    }, []);
 
-        setAccessToken(accessToken);
-        setUser(userData);
+    const verify2Fa = useCallback(async (challengeToken: string, otpCode: string) => {
+        const response = await api.post<AuthResponse>(API_ENDPOINTS.VERIFY_2FA, {
+            challengeToken,
+            otpCode,
+        });
+        const data = response.data;
+        if (data.accessToken) {
+            setAccessToken(data.accessToken);
+            setUser(data.user);
+        }
+        return data;
     }, []);
 
     const register = useCallback(async (data: RegisterData) => {
         const response = await api.post<AuthResponse>(API_ENDPOINTS.REGISTER, data);
-        const { accessToken, user: userData } = response.data;
-
-        setAccessToken(accessToken);
-        setUser(userData);
+        const body = response.data;
+        if (!body.requiresTwoFactor && body.accessToken) {
+            setAccessToken(body.accessToken);
+            setUser(body.user);
+        }
+        return body;
     }, []);
 
-    const logout = useCallback(() => {
+    const logout = useCallback(async () => {
+        try {
+            await api.post(API_ENDPOINTS.LOGOUT);
+        } catch {
+            // ignore
+        }
         removeAccessToken();
         setUser(null);
     }, []);
+
+    const isStaff = Boolean(user && user.role !== 'BUYER');
 
     return (
         <AuthContext.Provider
@@ -81,7 +99,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 user,
                 isLoading,
                 isAuthenticated: !!user,
+                isStaff,
                 login,
+                verify2Fa,
                 register,
                 logout,
             }}

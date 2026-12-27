@@ -1,12 +1,17 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
-  // Environment variables sẽ được expose cho client
-  // NEXT_PUBLIC_API_URL và NEXT_PUBLIC_SOCKET_URL
-  // được đọc từ .env.local hoặc .env
-
-  // Cho phép images từ external sources nếu cần
+  allowedDevOrigins: [
+    '*.trycloudflare.com',
+    'localhost',
+    '127.0.0.1',
+  ],
+  turbopack: {
+    root: path.resolve(__dirname),
+  },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',

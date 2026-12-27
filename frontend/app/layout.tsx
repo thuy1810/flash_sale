@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
@@ -8,19 +8,10 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { Toaster } from "@/components/ui";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "Flash Sale",
-  description: "Mini e-commerce Flash Sale - Take-home project",
+  title: "EFSS — Hệ thống Flash Sale Điện máy & Công nghệ Chính hãng",
+  description:
+    "Sàn thương mại điện tử Flash Sale giá sốc chịu tải cao: Chống Oversell Pessimistic Locking, Giữ chỗ 10 phút, Cập nhật tồn kho Realtime WebSocket.",
 };
 
 export default function RootLayout({
@@ -30,13 +21,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}
-      >
+      <body className="font-sans antialiased min-h-screen flex flex-col bg-[#f4f6f8] text-gray-900">
         <SocketProvider>
           <AuthProvider>
             <CartProvider>
-              <Header />
+              <Suspense fallback={<div className="h-[108px] bg-[#d70018]" />}>
+                <Header />
+              </Suspense>
               <main className="flex-1">{children}</main>
               <Footer />
               <Toaster position="top-right" richColors />

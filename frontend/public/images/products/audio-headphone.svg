@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f5f6f8"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="band" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3a3f47"/>
+      <stop offset="45%" stop-color="#1e2228"/>
+      <stop offset="100%" stop-color="#111317"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2f343d"/>
+      <stop offset="55%" stop-color="#191c22"/>
+      <stop offset="100%" stop-color="#0d0f13"/>
+    </linearGradient>
+    <linearGradient id="cushion" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#262a31"/>
+      <stop offset="50%" stop-color="#383d47"/>
+      <stop offset="100%" stop-color="#181b20"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e2b96f"/>
+      <stop offset="100%" stop-color="#9e7837"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <ellipse cx="300" cy="515" rx="165" ry="26" fill="url(#shadow)"/>
+  <!-- Headband outer -->
+  <path d="M138 308 C134 155, 200 84, 300 84 C400 84, 466 155, 462 308" fill="none" stroke="url(#band)" stroke-width="34" stroke-linecap="round"/>
+  <!-- Headband inner cushion -->
+  <path d="M160 250 C172 150, 224 104, 300 104 C376 104, 428 150, 440 250" fill="none" stroke="#343942" stroke-width="14" stroke-linecap="round"/>
+  <!-- Metallic stems -->
+  <rect x="132" y="275" width="14" height="58" rx="7" fill="#525864"/>
+  <rect x="454" y="275" width="14" height="58" rx="7" fill="#525864"/>
+  <!-- Gold accent rings -->
+  <rect x="131" y="294" width="16" height="6" rx="3" fill="url(#accent)"/>
+  <rect x="453" y="294" width="16" height="6" rx="3" fill="url(#accent)"/>
+  <!-- Left earcup outer shell -->
+  <g transform="rotate(-8 175 395)">
+    <rect x="122" y="310" width="92" height="175" rx="46" fill="url(#cup)"/>
+    <rect x="176" y="318" width="54" height="160" rx="27" fill="url(#cushion)"/>
+    <ellipse cx="155" cy="396" rx="18" ry="44" fill="#23272f" opacity="0.65"/>
+    <circle cx="155" cy="356" r="5" fill="url(#accent)"/>
+  </g>
+  <!-- Right earcup outer shell -->
+  <g transform="rotate(8 425 395)">
+    <rect x="386" y="310" width="92" height="175" rx="46" fill="url(#cup)"/>
+    <rect x="370" y="318" width="54" height="160" rx="27" fill="url(#cushion)"/>
+    <ellipse cx="445" cy="396" rx="18" ry="44" fill="#23272f" opacity="0.65"/>
+    <circle cx="445" cy="356" r="5" fill="url(#accent)"/>
+  </g>
+</svg>

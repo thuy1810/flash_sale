@@ -4,77 +4,105 @@ import {
     createContext,
     useContext,
     useEffect,
+    useRef,
     useState,
     useCallback,
     ReactNode,
 } from 'react';
-import { io, Socket } from 'socket.io-client';
-import { SOCKET_URL } from '@/constants';
+import { getWsEventsUrl } from '@/constants';
+
+type EventHandler = (data: any) => void;
 
 interface SocketContextType {
-    socket: Socket | null;
     isConnected: boolean;
     lastEventTimestamp: string | null;
+    subscribe: (eventName: string, handler: EventHandler) => () => void;
 }
 
 const SocketContext = createContext<SocketContextType>({
-    socket: null,
     isConnected: false,
     lastEventTimestamp: null,
+    subscribe: () => () => {},
 });
 
-interface SocketProviderProps {
-    children: ReactNode;
-}
-
-export function SocketProvider({ children }: SocketProviderProps) {
-    const [socket, setSocket] = useState<Socket | null>(null);
+/**
+ * Single unified Native WebSocket context connecting to Spring Boot /ws/events.
+ * Automatically reconnects with backoff and fans out typed events to subscribed components.
+ */
+export function SocketProvider({ children }: { children: ReactNode }) {
     const [isConnected, setIsConnected] = useState(false);
     const [lastEventTimestamp, setLastEventTimestamp] = useState<string | null>(null);
+    const listenersRef = useRef<Map<string, Set<EventHandler>>>(new Map());
+
+    const subscribe = useCallback((eventName: string, handler: EventHandler) => {
+        const map = listenersRef.current;
+        if (!map.has(eventName)) {
+            map.set(eventName, new Set());
+        }
+        map.get(eventName)!.add(handler);
+        return () => {
+            map.get(eventName)?.delete(handler);
+        };
+    }, []);
 
     useEffect(() => {
-        // Tạo socket connection
-        const socketInstance = io(SOCKET_URL, {
-            autoConnect: true,
-            reconnection: true,
-            reconnectionAttempts: 10,
-            reconnectionDelay: 1000,
-            reconnectionDelayMax: 5000,
-        });
+        let ws: WebSocket | null = null;
+        let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+        let disposed = false;
 
-        // Event handlers
-        socketInstance.on('connect', () => {
-            console.log('[Socket] Connected:', socketInstance.id);
-            setIsConnected(true);
-        });
+        const connect = () => {
+            if (disposed) return;
+            try {
+                ws = new WebSocket(getWsEventsUrl());
 
-        socketInstance.on('disconnect', (reason) => {
-            console.log('[Socket] Disconnected:', reason);
-            setIsConnected(false);
-        });
+                ws.onopen = () => {
+                    if (!disposed) setIsConnected(true);
+                };
 
-        socketInstance.on('connect_error', (error) => {
-            console.error('[Socket] Connection error:', error.message);
-        });
+                ws.onmessage = (msgEvent) => {
+                    try {
+                        const parsed = JSON.parse(msgEvent.data);
+                        const eventName = parsed?.event as string;
+                        const data = parsed?.data;
+                        if (parsed?.timestamp) {
+                            setLastEventTimestamp(parsed.timestamp);
+                        }
+                        if (eventName && listenersRef.current.has(eventName)) {
+                            listenersRef.current.get(eventName)!.forEach((cb) => cb(data));
+                        }
+                    } catch {
+                        // ignore malformed frame
+                    }
+                };
 
-        // Track last event timestamp for deduplication
-        socketInstance.onAny((eventName, data) => {
-            if (data?.timestamp) {
-                setLastEventTimestamp(data.timestamp);
+                ws.onclose = () => {
+                    if (!disposed) {
+                        setIsConnected(false);
+                        reconnectTimer = setTimeout(connect, 2500);
+                    }
+                };
+
+                ws.onerror = () => {
+                    ws?.close();
+                };
+            } catch {
+                if (!disposed) {
+                    reconnectTimer = setTimeout(connect, 3000);
+                }
             }
-        });
+        };
 
-        setSocket(socketInstance);
+        connect();
 
-        // Cleanup on unmount
         return () => {
-            socketInstance.disconnect();
-            setSocket(null);
+            disposed = true;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            ws?.close();
         };
     }, []);
 
     return (
-        <SocketContext.Provider value={{ socket, isConnected, lastEventTimestamp }}>
+        <SocketContext.Provider value={{ isConnected, lastEventTimestamp, subscribe }}>
             {children}
         </SocketContext.Provider>
     );
