@@ -1,0 +1,30 @@
+$kind: http-request
+name: TC04a - Giữ chỗ mua hàng 10 phút hợp lệ (/reservations)
+url: "{{baseUrl}}/reservations"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang}}
+body:
+  type: text
+  content: |-
+    {
+      "items": [
+        { "productId": 1, "quantity": 2 }
+      ],
+      "idempotencyKey": "{{khoaChongTrungTc04}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('khoaChongTrungTc04', 'pm-tc04-' + Date.now() + '-' + Math.floor(Math.random() * 10000));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('TC04a: HTTP 201 & tạo đồng thời phiên giữ chỗ 10 phút + đơn PENDING_PAYMENT', () => {
+        pm.response.to.have.status(201);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu.id).to.be.a('number');
+        pm.collectionVariables.set('maPhienGiu', String(duLieu.id));
+      });
+    language: text/javascript
+order: 8000

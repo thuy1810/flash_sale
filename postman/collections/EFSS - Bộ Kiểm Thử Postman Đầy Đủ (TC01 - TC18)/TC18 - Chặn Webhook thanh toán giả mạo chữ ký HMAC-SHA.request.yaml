@@ -1,0 +1,25 @@
+$kind: http-request
+name: TC18 - Chặn Webhook thanh toán giả mạo chữ ký HMAC-SHA256 (HTTP 403)
+url: "{{baseUrl}}/api/payments/webhook"
+method: POST
+headers:
+  Content-Type: application/json
+  X-Payment-Signature: chu-ky-gia-mao-khong-hop-le
+body:
+  type: text
+  content: |-
+    {
+      "orderId": {{maDonHang}},
+      "provider": "MOCK_PAY",
+      "providerTxnRef": "tx-gia-mao-001",
+      "status": "SUCCEEDED",
+      "amount": 1000
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC18: Webhook sai chữ ký X-Payment-Signature bị từ chối HTTP 403', () => {
+        pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 33000

@@ -1,0 +1,28 @@
+$kind: http-request
+name: TC08a - Thanh toán đơn hàng kèm kiểm tra Webhook gửi lặp
+url: "{{baseUrl}}/orders/{{maDonHang}}/pay"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang}}
+body:
+  type: text
+  content: |-
+    {
+      "paymentIdempotencyKey": "{{khoaThanhToanTc08}}",
+      "simulateMode": "DUPLICATE_WEBHOOK"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('khoaThanhToanTc08', 'pm-tc08-' + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('TC08a: Chuyển trạng thái PAID & chống xử lý lặp Webhook an toàn', () => {
+        pm.response.to.have.status(200);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu.status).to.eql('PAID');
+        pm.expect(duLieu.duplicateReplayHandledSafely).to.eql(true);
+      });
+    language: text/javascript
+order: 13000

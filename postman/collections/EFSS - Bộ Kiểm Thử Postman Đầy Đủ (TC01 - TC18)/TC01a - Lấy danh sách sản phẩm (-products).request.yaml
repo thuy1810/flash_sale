@@ -1,0 +1,18 @@
+$kind: http-request
+name: TC01a - Lấy danh sách sản phẩm (/products)
+url: "{{baseUrl}}/products"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC01a: HTTP 200 & trả đủ >= 20 sản phẩm mẫu', () => {
+        pm.response.to.have.status(200);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu).to.be.an('array');
+        pm.expect(duLieu.length).to.be.at.least(20);
+      });
+      pm.test('TC01a: Có header X-Cache (HIT hoặc MISS)', () => {
+        pm.expect(pm.response.headers.get('X-Cache')).to.be.oneOf(['HIT', 'MISS']);
+      });
+    language: text/javascript
+order: 1000

@@ -1,0 +1,17 @@
+$kind: http-request
+name: TC16 - Đối soát bất biến tồn kho toàn hệ thống (diff = 0)
+url: "{{baseUrl}}/api/reporting/reconcile"
+method: GET
+headers:
+  Authorization: Bearer {{tokenQuanTri}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC16: healthy=true và invariantDiscrepancies=0', () => {
+        pm.response.to.have.status(200);
+        const ketQua = pm.response.json();
+        pm.expect(ketQua.healthy).to.eql(true);
+        pm.expect(ketQua.invariantDiscrepancies).to.eql(0);
+      });
+    language: text/javascript
+order: 29000

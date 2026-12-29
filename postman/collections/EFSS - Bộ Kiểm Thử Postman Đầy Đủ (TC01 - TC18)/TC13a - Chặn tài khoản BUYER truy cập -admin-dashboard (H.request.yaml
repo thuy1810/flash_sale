@@ -1,0 +1,14 @@
+$kind: http-request
+name: TC13a - Chặn tài khoản BUYER truy cập /admin/dashboard (HTTP 403)
+url: "{{baseUrl}}/admin/dashboard"
+method: GET
+headers:
+  Authorization: Bearer {{tokenKhachHang}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC13a: BUYER bị Spring Security RBAC chặn HTTP 403 Forbidden', () => {
+        pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 23000

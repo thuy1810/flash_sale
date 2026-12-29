@@ -1,0 +1,24 @@
+$kind: http-request
+name: TC06 - Chặn đặt mua vượt tồn kho / giới hạn (HTTP 400)
+url: "{{baseUrl}}/reservations"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang}}
+body:
+  type: text
+  content: |-
+    {
+      "items": [
+        { "productId": 1, "quantity": 150 }
+      ],
+      "idempotencyKey": "pm-tc06-{{$timestamp}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC06: Từ chối HTTP 400 khi mua vượt tồn kho hoặc hạn mức tài khoản', () => {
+        pm.response.to.have.status(400);
+      });
+    language: text/javascript
+order: 11000

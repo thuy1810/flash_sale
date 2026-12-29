@@ -3,24 +3,24 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { RefreshCw, XCircle, RotateCcw, Search } from 'lucide-react';
-import { api } from '@/lib/api';
-import { API_ENDPOINTS, SOCKET_EVENTS } from '@/constants';
-import { formatCurrency, formatDateTime } from '@/lib/utils';
-import { useSocketEvent } from '@/hooks/useSocket';
-import { useAuth } from '@/contexts/AuthContext';
-import { Badge, PageSpinner, Button } from '@/components/ui';
-import type { Order, OrderStatus } from '@/types';
+import { goiApi } from '@/thu-vien/goiApi';
+import { DIEM_CUOI_API, SU_KIEN_WEBSOCKET } from '@/hang-so';
+import { dinhDangTienTe, dinhDangNgayGio } from '@/thu-vien/tienIch';
+import { useSuKienWebSocket } from '@/moc-xu-ly/useSuKienWebSocket';
+import { useXacThuc } from '@/ngu-canh/NguCanhXacThuc';
+import { NhanTrangThai, VongXoayTrang, NutBam } from '@/thanh-phan/giao-dien';
+import type { DonHang, TrangThaiDonHang } from '@/kieu-du-lieu';
 
-const ORDER_STATUSES = [
-    { value: 'ALL', label: 'Tất cả' },
-    { value: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
-    { value: 'PAID', label: 'Đã thanh toán' },
-    { value: 'FAILED', label: 'Thanh toán lỗi' },
-    { value: 'EXPIRED', label: 'Hết hạn' },
-    { value: 'CANCELLED', label: 'Đã hủy' },
+const DANH_SACH_TRANG_THAI_DON = [
+    { giaTri: 'ALL', nhan: 'Tất cả' },
+    { giaTri: 'PENDING_PAYMENT', nhan: 'Chờ thanh toán' },
+    { giaTri: 'PAID', nhan: 'Đã thanh toán' },
+    { giaTri: 'FAILED', nhan: 'Thanh toán lỗi' },
+    { giaTri: 'EXPIRED', nhan: 'Hết hạn' },
+    { giaTri: 'CANCELLED', nhan: 'Đã hủy' },
 ] as const;
 
-const STATUS_LABELS: Record<string, string> = {
+const NHAN_TRANG_THAI_DON: Record<string, string> = {
     PENDING_PAYMENT: 'Chờ thanh toán',
     PAID: 'Đã thanh toán',
     FAILED: 'Thanh toán lỗi',
@@ -28,99 +28,107 @@ const STATUS_LABELS: Record<string, string> = {
     EXPIRED: 'Hết hạn',
 };
 
-function OrderStatusBadge({ status }: { status: OrderStatus }) {
-    const variants: Record<string, 'warning' | 'success' | 'danger' | 'default'> = {
-        PENDING_PAYMENT: 'warning',
-        PAID: 'success',
-        FAILED: 'danger',
-        CANCELLED: 'danger',
-        EXPIRED: 'default',
+/** Nhãn hiển thị trạng thái thanh toán của từng đơn hàng. */
+function NhanTrangThaiDonHang({ trangThai }: { trangThai: TrangThaiDonHang }) {
+    const bangBienThe: Record<string, 'canhBao' | 'thanhCong' | 'nguyHiem' | 'macDinh'> = {
+        PENDING_PAYMENT: 'canhBao',
+        PAID: 'thanhCong',
+        FAILED: 'nguyHiem',
+        CANCELLED: 'nguyHiem',
+        EXPIRED: 'macDinh',
     };
 
-    return <Badge variant={variants[status] || 'default'}>{STATUS_LABELS[status] || status}</Badge>;
+    return (
+        <NhanTrangThai bienThe={bangBienThe[trangThai] || 'macDinh'}>
+            {NHAN_TRANG_THAI_DON[trangThai] || trangThai}
+        </NhanTrangThai>
+    );
 }
 
-export default function AdminOrdersPage() {
-    const { user } = useAuth();
-    const canOperate = user?.role === 'ADMIN' || user?.role === 'OPERATIONS';
-    const [orders, setOrders] = useState<Order[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [statusFilter, setStatusFilter] = useState<OrderStatus | 'ALL'>('ALL');
-    const [search, setSearch] = useState('');
-    const [cancellingId, setCancellingId] = useState<number | null>(null);
-    const [sweeping, setSweeping] = useState(false);
+/** Trang quản lý và xử lý đơn hàng theo thời gian thực dành cho nhân sự nội bộ. */
+export default function TrangQuanLyDonHang() {
+    const { nguoiDung } = useXacThuc();
+    const coQuyenVanHanh = nguoiDung?.role === 'ADMIN' || nguoiDung?.role === 'OPERATIONS';
+    const [danhSachDonHang, setDanhSachDonHang] = useState<DonHang[]>([]);
+    const [dangTai, setDangTai] = useState(true);
+    const [loi, setLoi] = useState<string | null>(null);
+    const [boLocTrangThai, setBoLocTrangThai] = useState<TrangThaiDonHang | 'ALL'>('ALL');
+    const [tuKhoaTimKiem, setTuKhoaTimKiem] = useState('');
+    const [maDonDangHuy, setMaDonDangHuy] = useState<number | null>(null);
+    const [dangQuetQuaHan, setDangQuetQuaHan] = useState(false);
 
-    const fetchOrders = useCallback(async () => {
+    const taiDanhSachDonHang = useCallback(async () => {
         try {
-            const endpoint =
-                statusFilter === 'ALL'
-                    ? API_ENDPOINTS.ADMIN_ORDERS
-                    : `${API_ENDPOINTS.ADMIN_ORDERS}?status=${statusFilter}`;
-            const response = await api.get<Order[]>(endpoint);
-            setOrders(response.data);
-            setError(null);
+            const duongDanApi =
+                boLocTrangThai === 'ALL'
+                    ? DIEM_CUOI_API.QUAN_TRI_DON_HANG
+                    : `${DIEM_CUOI_API.QUAN_TRI_DON_HANG}?status=${boLocTrangThai}`;
+            const phanHoi = await goiApi.get<DonHang[]>(duongDanApi);
+            setDanhSachDonHang(phanHoi.data);
+            setLoi(null);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Không thể tải danh sách đơn hàng');
+            setLoi(err.response?.data?.message || 'Không thể tải danh sách đơn hàng');
         } finally {
-            setIsLoading(false);
+            setDangTai(false);
         }
-    }, [statusFilter]);
+    }, [boLocTrangThai]);
 
     useEffect(() => {
-        fetchOrders();
-    }, [fetchOrders]);
+        taiDanhSachDonHang();
+    }, [taiDanhSachDonHang]);
 
-    useSocketEvent(SOCKET_EVENTS.ORDER_CREATED, () => fetchOrders(), [fetchOrders]);
-    useSocketEvent(SOCKET_EVENTS.ORDER_PAID, () => fetchOrders(), [fetchOrders]);
-    useSocketEvent(SOCKET_EVENTS.ORDER_EXPIRED, () => fetchOrders(), [fetchOrders]);
-    useSocketEvent(SOCKET_EVENTS.ORDER_CANCELLED, () => fetchOrders(), [fetchOrders]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.TAO_DON_HANG, () => taiDanhSachDonHang(), [taiDanhSachDonHang]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.DON_DA_THANH_TOAN, () => taiDanhSachDonHang(), [taiDanhSachDonHang]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.DON_HET_HAN, () => taiDanhSachDonHang(), [taiDanhSachDonHang]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.DON_DA_HUY, () => taiDanhSachDonHang(), [taiDanhSachDonHang]);
 
-    const handleCancelOrder = async (orderId: number) => {
-        if (!window.confirm(`Hủy đơn hàng #${orderId} và hoàn trả tồn kho ngay lập tức?`)) return;
-        setCancellingId(orderId);
+    const xuLyHuyDonHang = async (maDonHang: number) => {
+        if (!window.confirm(`Hủy đơn hàng #${maDonHang} và hoàn trả tồn kho ngay lập tức?`)) return;
+        setMaDonDangHuy(maDonHang);
         try {
-            await api.post(API_ENDPOINTS.CANCEL_ORDER(orderId));
-            toast.success(`Đã hủy đơn hàng #${orderId} và hoàn trả tồn kho`);
-            fetchOrders();
+            await goiApi.post(DIEM_CUOI_API.HUY_DON_HANG(maDonHang));
+            toast.success(`Đã hủy đơn hàng #${maDonHang} và hoàn trả tồn kho`);
+            taiDanhSachDonHang();
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Không thể hủy đơn hàng');
         } finally {
-            setCancellingId(null);
+            setMaDonDangHuy(null);
         }
     };
 
-    const handleSweepExpired = async () => {
-        setSweeping(true);
+    const xuLyQuetDonQuaHan = async () => {
+        setDangQuetQuaHan(true);
         try {
-            const res = await api.post(API_ENDPOINTS.ADMIN_SWEEP_EXPIRED);
-            toast.success(res.data?.message || 'Đã quét đơn hàng quá hạn');
-            fetchOrders();
+            const phanHoi = await goiApi.post(DIEM_CUOI_API.QUET_DON_QUA_HAN);
+            toast.success(phanHoi.data?.message || 'Đã quét đơn hàng quá hạn');
+            taiDanhSachDonHang();
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Không thể thu hồi đơn quá hạn');
         } finally {
-            setSweeping(false);
+            setDangQuetQuaHan(false);
         }
     };
 
-    const filteredOrders = orders.filter((o) => {
-        if (!search.trim()) return true;
-        const q = search.toLowerCase();
+    const donHangDaLoc = danhSachDonHang.filter((donHang) => {
+        if (!tuKhoaTimKiem.trim()) return true;
+        const tuKhoa = tuKhoaTimKiem.toLowerCase();
         return (
-            String(o.id).includes(q) ||
-            (o.orderCode || '').toLowerCase().includes(q) ||
-            (o.user?.name || '').toLowerCase().includes(q) ||
-            (o.user?.email || '').toLowerCase().includes(q)
+            String(donHang.id).includes(tuKhoa) ||
+            (donHang.orderCode || '').toLowerCase().includes(tuKhoa) ||
+            (donHang.user?.name || '').toLowerCase().includes(tuKhoa) ||
+            (donHang.user?.email || '').toLowerCase().includes(tuKhoa)
         );
     });
 
-    if (isLoading) return <PageSpinner />;
+    if (dangTai) return <VongXoayTrang />;
 
-    if (error) {
+    if (loi) {
         return (
             <div className="text-center py-8 space-y-3">
-                <p className="text-[#d70018] font-semibold">{error}</p>
-                <Button onClick={fetchOrders} variant="outline">Thử lại</Button>
+                <p className="text-[#d70018] font-semibold">{loi}</p>
+                <NutBam onClick={taiDanhSachDonHang} bienThe="vien">
+                    Thử lại
+                </NutBam>
             </div>
         );
     }
@@ -130,62 +138,62 @@ export default function AdminOrdersPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold text-gray-900">
-                        Quản lý Đơn hàng <span className="text-[#d70018]">({orders.length})</span>
+                        Quản lý Đơn hàng <span className="text-[#d70018]">({danhSachDonHang.length})</span>
                     </h1>
                     <p className="text-xs text-gray-500 mt-0.5">
                         Theo dõi &amp; xử lý trạng thái thanh toán theo thời gian thực
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2 self-start">
-                    {canOperate && (
-                        <Button
-                            size="sm"
-                            onClick={handleSweepExpired}
-                            disabled={sweeping}
+                    {coQuyenVanHanh && (
+                        <NutBam
+                            kichThuoc="nho"
+                            onClick={xuLyQuetDonQuaHan}
+                            disabled={dangQuetQuaHan}
                             className="bg-[#d70018] hover:bg-[#b30014] text-white gap-1.5"
                         >
                             <RotateCcw className="w-3.5 h-3.5" />
                             Thu hồi đơn quá hạn
-                        </Button>
+                        </NutBam>
                     )}
-                    <Button variant="outline" size="sm" onClick={fetchOrders} className="gap-1.5">
+                    <NutBam bienThe="vien" kichThuoc="nho" onClick={taiDanhSachDonHang} className="gap-1.5">
                         <RefreshCw className="w-3.5 h-3.5" />
                         Làm mới
-                    </Button>
+                    </NutBam>
                 </div>
             </div>
 
-            {/* Search & Filter Pills */}
+            {/* Ô tìm kiếm và nhóm nút lọc trạng thái */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[220px] max-w-sm">
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        value={tuKhoaTimKiem}
+                        onChange={(e) => setTuKhoaTimKiem(e.target.value)}
                         placeholder="Tìm mã đơn, tên hoặc email khách hàng..."
                         className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#d70018]"
                     />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {ORDER_STATUSES.map((st) => (
+                    {DANH_SACH_TRANG_THAI_DON.map((trangThai) => (
                         <button
-                            key={st.value}
+                            key={trangThai.giaTri}
                             type="button"
-                            onClick={() => setStatusFilter(st.value as OrderStatus | 'ALL')}
+                            onClick={() => setBoLocTrangThai(trangThai.giaTri as TrangThaiDonHang | 'ALL')}
                             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                                statusFilter === st.value
+                                boLocTrangThai === trangThai.giaTri
                                     ? 'bg-[#d70018] text-white shadow-xs'
                                     : 'bg-gray-100 text-gray-700 hover:bg-red-50 hover:text-[#d70018]'
                             }`}
                         >
-                            {st.label}
+                            {trangThai.nhan}
                         </button>
                     ))}
                 </div>
             </div>
 
-            {filteredOrders.length === 0 ? (
+            {donHangDaLoc.length === 0 ? (
                 <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-xl border border-gray-100">
                     Không có đơn hàng nào phù hợp bộ lọc.
                 </div>
@@ -203,39 +211,44 @@ export default function AdminOrdersPage() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 text-sm">
-                            {filteredOrders.map((order) => (
-                                <tr key={order.id} className="hover:bg-red-50/20 transition-colors">
+                            {donHangDaLoc.map((donHang) => (
+                                <tr key={donHang.id} className="hover:bg-red-50/20 transition-colors">
                                     <td className="px-4 py-3 font-extrabold text-gray-900 font-mono">
-                                        <div>{order.orderCode || `#${order.id}`}</div>
-                                        {order.items && order.items.length > 0 && (
+                                        <div>{donHang.orderCode || `#${donHang.id}`}</div>
+                                        {donHang.items && donHang.items.length > 0 && (
                                             <div className="text-[11px] font-sans font-normal text-gray-500 mt-0.5 line-clamp-1">
-                                                {order.items.map((it: any) => `${it.productName || `SP #${it.productId}`} x${it.quantity}`).join(', ')}
+                                                {donHang.items
+                                                    .map(
+                                                        (dong) =>
+                                                            `${dong.productName || `SP #${dong.productId}`} x${dong.quantity}`
+                                                    )
+                                                    .join(', ')}
                                             </div>
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
                                         <div className="font-semibold text-gray-900">
-                                            {order.user?.name || `User #${order.userId}`}
+                                            {donHang.user?.name || `User #${donHang.userId}`}
                                         </div>
-                                        {order.user?.email && (
-                                            <div className="text-xs text-gray-400">{order.user.email}</div>
+                                        {donHang.user?.email && (
+                                            <div className="text-xs text-gray-400">{donHang.user.email}</div>
                                         )}
                                     </td>
                                     <td className="px-4 py-3 font-extrabold text-[#d70018] whitespace-nowrap">
-                                        {formatCurrency(order.totalAmount)}
+                                        {dinhDangTienTe(donHang.totalAmount)}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <OrderStatusBadge status={order.status} />
+                                        <NhanTrangThaiDonHang trangThai={donHang.status} />
                                     </td>
                                     <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
-                                        {formatDateTime(order.createdAt)}
+                                        {dinhDangNgayGio(donHang.createdAt)}
                                     </td>
                                     <td className="px-4 py-3 text-right">
-                                        {canOperate && order.status === 'PENDING_PAYMENT' ? (
+                                        {coQuyenVanHanh && donHang.status === 'PENDING_PAYMENT' ? (
                                             <button
                                                 type="button"
-                                                disabled={cancellingId === order.id}
-                                                onClick={() => handleCancelOrder(order.id)}
+                                                disabled={maDonDangHuy === donHang.id}
+                                                onClick={() => xuLyHuyDonHang(donHang.id)}
                                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#d70018] text-xs font-bold disabled:opacity-50 cursor-pointer"
                                             >
                                                 <XCircle className="w-3.5 h-3.5" />

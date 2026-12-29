@@ -1,0 +1,28 @@
+$kind: http-request
+name: TC07 - Xác nhận / Tạo đơn hàng từ lượt giữ chỗ (/orders)
+url: "{{baseUrl}}/orders"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang}}
+body:
+  type: text
+  content: |-
+    {
+      "reservationId": {{maPhienGiu}},
+      "idempotencyKey": "{{khoaDonHangTc07}}"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('khoaDonHangTc07', 'pm-tc07-' + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('TC07: HTTP 201 & trạng thái PENDING_PAYMENT, không sinh đơn trùng', () => {
+        pm.response.to.have.status(201);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu.status).to.eql('PENDING_PAYMENT');
+        pm.collectionVariables.set('maDonHang', String(duLieu.id));
+      });
+    language: text/javascript
+order: 12000

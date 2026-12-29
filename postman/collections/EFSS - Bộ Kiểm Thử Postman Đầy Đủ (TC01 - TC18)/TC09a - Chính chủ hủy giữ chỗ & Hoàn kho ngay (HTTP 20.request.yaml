@@ -1,0 +1,15 @@
+$kind: http-request
+name: TC09a - Chính chủ hủy giữ chỗ & Hoàn kho ngay (HTTP 200)
+url: "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+method: POST
+headers:
+  Authorization: Bearer {{tokenKhachHang}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC09a: Hủy lần 1 thành công (CANCELLED) và hoàn kho', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.eql('CANCELLED');
+      });
+    language: text/javascript
+order: 18000

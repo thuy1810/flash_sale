@@ -1,0 +1,14 @@
+$kind: http-request
+name: TC11b - Chặn hủy giữ chỗ trái chủ sở hữu (HTTP 403)
+url: "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+method: POST
+headers:
+  Authorization: Bearer {{tokenKhachHang2}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC11: user2 hủy phiên của user1 bị chặn HTTP 403 Forbidden', () => {
+        pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 17000

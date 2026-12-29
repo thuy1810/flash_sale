@@ -3,105 +3,113 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { RefreshCw, XCircle, RotateCcw } from 'lucide-react';
-import { api } from '@/lib/api';
-import { API_ENDPOINTS, SOCKET_EVENTS } from '@/constants';
-import { formatDateTime } from '@/lib/utils';
-import { useSocketEvent } from '@/hooks/useSocket';
-import { Badge, PageSpinner, Button } from '@/components/ui';
-import type { Reservation, ReservationStatus } from '@/types';
+import { goiApi } from '@/thu-vien/goiApi';
+import { DIEM_CUOI_API, SU_KIEN_WEBSOCKET } from '@/hang-so';
+import { dinhDangNgayGio } from '@/thu-vien/tienIch';
+import { useSuKienWebSocket } from '@/moc-xu-ly/useSuKienWebSocket';
+import { NhanTrangThai, VongXoayTrang, NutBam } from '@/thanh-phan/giao-dien';
+import type { PhienGiuHang, TrangThaiGiuHang } from '@/kieu-du-lieu';
 
-const RESERVATION_STATUSES = [
-    { value: 'ALL', label: 'Tất cả' },
-    { value: 'ACTIVE', label: 'Đang giữ chỗ' },
-    { value: 'COMPLETED', label: 'Đã tạo đơn' },
-    { value: 'EXPIRED', label: 'Hết hạn' },
-    { value: 'CANCELLED', label: 'Đã hủy' },
+const DANH_SACH_TRANG_THAI_GIU_CHO = [
+    { giaTri: 'ALL', nhan: 'Tất cả' },
+    { giaTri: 'ACTIVE', nhan: 'Đang giữ chỗ' },
+    { giaTri: 'COMPLETED', nhan: 'Đã tạo đơn' },
+    { giaTri: 'EXPIRED', nhan: 'Hết hạn' },
+    { giaTri: 'CANCELLED', nhan: 'Đã hủy' },
 ] as const;
 
-const STATUS_LABELS: Record<ReservationStatus, string> = {
+const NHAN_TRANG_THAI_GIU_CHO: Record<TrangThaiGiuHang, string> = {
     ACTIVE: 'Đang giữ chỗ',
     COMPLETED: 'Đã tạo đơn',
     CANCELLED: 'Đã hủy',
     EXPIRED: 'Hết hạn',
 };
 
-function ReservationStatusBadge({ status }: { status: ReservationStatus }) {
-    const variants: Record<ReservationStatus, 'warning' | 'success' | 'danger' | 'default'> = {
-        ACTIVE: 'warning',
-        COMPLETED: 'success',
-        CANCELLED: 'danger',
-        EXPIRED: 'default',
+/** Nhãn hiển thị trạng thái phiên giữ hàng 10 phút. */
+function NhanTrangThaiGiuCho({ trangThai }: { trangThai: TrangThaiGiuHang }) {
+    const bangBienThe: Record<TrangThaiGiuHang, 'canhBao' | 'thanhCong' | 'nguyHiem' | 'macDinh'> = {
+        ACTIVE: 'canhBao',
+        COMPLETED: 'thanhCong',
+        CANCELLED: 'nguyHiem',
+        EXPIRED: 'macDinh',
     };
 
-    return <Badge variant={variants[status]}>{STATUS_LABELS[status] || status}</Badge>;
+    return (
+        <NhanTrangThai bienThe={bangBienThe[trangThai]}>
+            {NHAN_TRANG_THAI_GIU_CHO[trangThai] || trangThai}
+        </NhanTrangThai>
+    );
 }
 
-export default function AdminReservationsPage() {
-    const [reservations, setReservations] = useState<Reservation[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [statusFilter, setStatusFilter] = useState<ReservationStatus | 'ALL'>('ALL');
-    const [cancellingId, setCancellingId] = useState<number | null>(null);
-    const [sweeping, setSweeping] = useState(false);
+/** Trang giám sát các phiên giữ chỗ 10 phút và hỗ trợ nhả kho / thu hồi quá hạn. */
+export default function TrangQuanLyGiuCho() {
+    const [danhSachGiuCho, setDanhSachGiuCho] = useState<PhienGiuHang[]>([]);
+    const [dangTai, setDangTai] = useState(true);
+    const [loi, setLoi] = useState<string | null>(null);
+    const [boLocTrangThai, setBoLocTrangThai] = useState<TrangThaiGiuHang | 'ALL'>('ALL');
+    const [maPhienDangHuy, setMaPhienDangHuy] = useState<number | null>(null);
+    const [dangQuetQuaHan, setDangQuetQuaHan] = useState(false);
 
-    const fetchReservations = useCallback(async () => {
+    const taiDanhSachGiuCho = useCallback(async () => {
         try {
-            const endpoint =
-                statusFilter === 'ALL'
-                    ? API_ENDPOINTS.ADMIN_RESERVATIONS
-                    : `${API_ENDPOINTS.ADMIN_RESERVATIONS}?status=${statusFilter}`;
-            const response = await api.get<Reservation[]>(endpoint);
-            setReservations(response.data);
-            setError(null);
+            const duongDanApi =
+                boLocTrangThai === 'ALL'
+                    ? DIEM_CUOI_API.QUAN_TRI_GIU_HANG
+                    : `${DIEM_CUOI_API.QUAN_TRI_GIU_HANG}?status=${boLocTrangThai}`;
+            const phanHoi = await goiApi.get<PhienGiuHang[]>(duongDanApi);
+            setDanhSachGiuCho(phanHoi.data);
+            setLoi(null);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Không thể tải danh sách giữ chỗ');
+            setLoi(err.response?.data?.message || 'Không thể tải danh sách giữ chỗ');
         } finally {
-            setIsLoading(false);
+            setDangTai(false);
         }
-    }, [statusFilter]);
+    }, [boLocTrangThai]);
 
     useEffect(() => {
-        fetchReservations();
-    }, [fetchReservations]);
+        taiDanhSachGiuCho();
+    }, [taiDanhSachGiuCho]);
 
-    useSocketEvent(SOCKET_EVENTS.RESERVATION_CREATED, () => fetchReservations(), [fetchReservations]);
-    useSocketEvent(SOCKET_EVENTS.RESERVATION_EXPIRED, () => fetchReservations(), [fetchReservations]);
-    useSocketEvent(SOCKET_EVENTS.RESERVATION_RELEASED, () => fetchReservations(), [fetchReservations]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.TAO_GIU_HANG, () => taiDanhSachGiuCho(), [taiDanhSachGiuCho]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.GIU_HANG_HET_HAN, () => taiDanhSachGiuCho(), [taiDanhSachGiuCho]);
+    useSuKienWebSocket(SU_KIEN_WEBSOCKET.NHA_GIU_HANG, () => taiDanhSachGiuCho(), [taiDanhSachGiuCho]);
 
-    const handleCancel = async (reservationId: number) => {
-        if (!window.confirm(`Hủy phiên giữ chỗ #${reservationId} và nhả tồn kho ngay lập tức?`)) return;
-        setCancellingId(reservationId);
+    const xuLyHuyGiuCho = async (maPhienGiu: number) => {
+        if (!window.confirm(`Hủy phiên giữ chỗ #${maPhienGiu} và nhả tồn kho ngay lập tức?`)) return;
+        setMaPhienDangHuy(maPhienGiu);
         try {
-            await api.post(API_ENDPOINTS.CANCEL_RESERVATION(reservationId));
-            toast.success(`Đã hủy giữ chỗ #${reservationId} và hoàn trả tồn kho`);
-            fetchReservations();
+            await goiApi.post(DIEM_CUOI_API.HUY_GIU_HANG(maPhienGiu));
+            toast.success(`Đã hủy giữ chỗ #${maPhienGiu} và hoàn trả tồn kho`);
+            taiDanhSachGiuCho();
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Không thể hủy giữ chỗ');
         } finally {
-            setCancellingId(null);
+            setMaPhienDangHuy(null);
         }
     };
 
-    const handleSweepExpired = async () => {
-        setSweeping(true);
+    const xuLyQuetQuaHan = async () => {
+        setDangQuetQuaHan(true);
         try {
-            const res = await api.post(API_ENDPOINTS.ADMIN_SWEEP_EXPIRED);
-            toast.success(res.data?.message || 'Đã quét phiên giữ chỗ quá hạn');
-            fetchReservations();
+            const phanHoi = await goiApi.post(DIEM_CUOI_API.QUET_DON_QUA_HAN);
+            toast.success(phanHoi.data?.message || 'Đã quét phiên giữ chỗ quá hạn');
+            taiDanhSachGiuCho();
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Không thể thu hồi phiên quá hạn');
         } finally {
-            setSweeping(false);
+            setDangQuetQuaHan(false);
         }
     };
 
-    if (isLoading) return <PageSpinner />;
+    if (dangTai) return <VongXoayTrang />;
 
-    if (error) {
+    if (loi) {
         return (
             <div className="text-center py-8 space-y-3">
-                <p className="text-[#d70018] font-semibold">{error}</p>
-                <Button onClick={fetchReservations} variant="outline">Thử lại</Button>
+                <p className="text-[#d70018] font-semibold">{loi}</p>
+                <NutBam onClick={taiDanhSachGiuCho} bienThe="vien">
+                    Thử lại
+                </NutBam>
             </div>
         );
     }
@@ -111,77 +119,85 @@ export default function AdminReservationsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold text-gray-900">
-                        Phiên giữ chỗ (TTL) <span className="text-[#d70018]">({reservations.length})</span>
+                        Phiên giữ chỗ (TTL) <span className="text-[#d70018]">({danhSachGiuCho.length})</span>
                     </h1>
                     <p className="text-xs text-gray-500 mt-0.5">
                         Giám sát các suất tồn kho đang được khách khóa tạm thời trong 10 phút
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2 self-start">
-                    <Button
-                        size="sm"
-                        onClick={handleSweepExpired}
-                        disabled={sweeping}
+                    <NutBam
+                        kichThuoc="nho"
+                        onClick={xuLyQuetQuaHan}
+                        disabled={dangQuetQuaHan}
                         className="bg-[#d70018] hover:bg-[#b30014] text-white gap-1.5"
                     >
                         <RotateCcw className="w-3.5 h-3.5" />
                         Quét &amp; Thu hồi quá hạn ngay
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={fetchReservations} className="gap-1.5">
+                    </NutBam>
+                    <NutBam bienThe="vien" kichThuoc="nho" onClick={taiDanhSachGiuCho} className="gap-1.5">
                         <RefreshCw className="w-3.5 h-3.5" />
                         Làm mới
-                    </Button>
+                    </NutBam>
                 </div>
             </div>
 
-            {/* Live Hold KPI Summary */}
+            {/* Thống kê trực tiếp các phiên giữ chỗ */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
                     <div className="text-amber-800 font-bold uppercase">Đang giữ chỗ</div>
                     <div className="text-xl font-extrabold font-mono text-amber-900 mt-1">
-                        {reservations.filter((r) => r.status === 'ACTIVE').length}
+                        {danhSachGiuCho.filter((phien) => phien.status === 'ACTIVE').length}
                     </div>
                 </div>
                 <div className="rounded-xl bg-red-50 border border-red-200 p-3.5">
                     <div className="text-[#d70018] font-bold uppercase">Tổng suất đang khóa</div>
                     <div className="text-xl font-extrabold font-mono text-[#d70018] mt-1">
-                        {reservations
-                            .filter((r) => r.status === 'ACTIVE')
-                            .reduce((sum, r) => sum + (r.items?.reduce((s, i) => s + i.quantity, 0) || 0), 0)}
+                        {danhSachGiuCho
+                            .filter((phien) => phien.status === 'ACTIVE')
+                            .reduce(
+                                (tong, phien) =>
+                                    tong + (phien.items?.reduce((dem, muc) => dem + muc.quantity, 0) || 0),
+                                0
+                            )}
                     </div>
                 </div>
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
                     <div className="text-emerald-800 font-bold uppercase">Đã thanh toán</div>
                     <div className="text-xl font-extrabold font-mono text-emerald-800 mt-1">
-                        {reservations.filter((r) => r.status === 'COMPLETED').length}
+                        {danhSachGiuCho.filter((phien) => phien.status === 'COMPLETED').length}
                     </div>
                 </div>
                 <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5">
                     <div className="text-gray-600 font-bold uppercase">Hết hạn / Đã hủy</div>
                     <div className="text-xl font-extrabold font-mono text-gray-800 mt-1">
-                        {reservations.filter((r) => r.status === 'EXPIRED' || r.status === 'CANCELLED').length}
+                        {
+                            danhSachGiuCho.filter(
+                                (phien) => phien.status === 'EXPIRED' || phien.status === 'CANCELLED'
+                            ).length
+                        }
                     </div>
                 </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
-                {RESERVATION_STATUSES.map((st) => (
+                {DANH_SACH_TRANG_THAI_GIU_CHO.map((trangThai) => (
                     <button
-                        key={st.value}
+                        key={trangThai.giaTri}
                         type="button"
-                        onClick={() => setStatusFilter(st.value as ReservationStatus | 'ALL')}
+                        onClick={() => setBoLocTrangThai(trangThai.giaTri as TrangThaiGiuHang | 'ALL')}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                            statusFilter === st.value
+                            boLocTrangThai === trangThai.giaTri
                                 ? 'bg-[#d70018] text-white shadow-xs'
                                 : 'bg-gray-100 text-gray-700 hover:bg-red-50 hover:text-[#d70018]'
                         }`}
                     >
-                        {st.label}
+                        {trangThai.nhan}
                     </button>
                 ))}
             </div>
 
-            {reservations.length === 0 ? (
+            {danhSachGiuCho.length === 0 ? (
                 <div className="text-center py-12 text-gray-500 bg-gray-50 rounded-xl border border-gray-100">
                     Không có phiên giữ chỗ nào phù hợp bộ lọc.
                 </div>
@@ -199,45 +215,45 @@ export default function AdminReservationsPage() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 text-sm">
-                            {reservations.map((reservation) => (
-                                <tr key={reservation.id} className="hover:bg-red-50/20 transition-colors">
+                            {danhSachGiuCho.map((phien) => (
+                                <tr key={phien.id} className="hover:bg-red-50/20 transition-colors">
                                     <td className="px-4 py-3 font-extrabold text-gray-900 font-mono">
-                                        #{reservation.id}
+                                        #{phien.id}
                                     </td>
                                     <td className="px-4 py-3">
                                         <div className="font-semibold text-gray-900">
-                                            {reservation.user?.name || `User #${reservation.userId}`}
+                                            {phien.user?.name || `User #${phien.userId}`}
                                         </div>
-                                        {reservation.user?.email && (
-                                            <div className="text-xs text-gray-400">{reservation.user.email}</div>
+                                        {phien.user?.email && (
+                                            <div className="text-xs text-gray-400">{phien.user.email}</div>
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
                                         <div className="flex flex-col gap-1">
-                                            {reservation.items?.map((item) => (
-                                                <div key={item.id} className="text-xs">
+                                            {phien.items?.map((muc) => (
+                                                <div key={muc.id} className="text-xs">
                                                     <span className="font-semibold text-gray-800">
-                                                        {item.product?.name || `Sản phẩm #${item.productId}`}
+                                                        {muc.product?.name || `Sản phẩm #${muc.productId}`}
                                                     </span>
                                                     <span className="text-[#d70018] font-mono font-bold ml-1.5">
-                                                        x{item.quantity}
+                                                        x{muc.quantity}
                                                     </span>
                                                 </div>
                                             )) || 'Không có sản phẩm'}
                                         </div>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <ReservationStatusBadge status={reservation.status} />
+                                        <NhanTrangThaiGiuCho trangThai={phien.status} />
                                     </td>
                                     <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
-                                        {formatDateTime(reservation.expiresAt)}
+                                        {dinhDangNgayGio(phien.expiresAt)}
                                     </td>
                                     <td className="px-4 py-3 text-right">
-                                        {reservation.status === 'ACTIVE' ? (
+                                        {phien.status === 'ACTIVE' ? (
                                             <button
                                                 type="button"
-                                                disabled={cancellingId === reservation.id}
-                                                onClick={() => handleCancel(reservation.id)}
+                                                disabled={maPhienDangHuy === phien.id}
+                                                onClick={() => xuLyHuyGiuCho(phien.id)}
                                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#d70018] text-xs font-bold disabled:opacity-50 cursor-pointer"
                                             >
                                                 <XCircle className="w-3.5 h-3.5" />

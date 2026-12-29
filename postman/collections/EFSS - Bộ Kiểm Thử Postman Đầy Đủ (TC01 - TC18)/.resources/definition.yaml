@@ -1,0 +1,26 @@
+$kind: collection
+description: |-
+  Bộ kịch bản kiểm thử Postman đầy đủ cho hệ thống EFSS (Java 21, Spring Boot 3.4.5, Spring Modulith — mã nguồn tiếng Việt).
+  Gồm 13 kịch bản nghiệp vụ cốt lõi (TC01–TC13) và 5 kịch bản kiến trúc mở rộng (TC14–TC18: RBAC 5 vai trò, đồng bộ giờ máy chủ, đối soát bất biến kho, ngắt mạch Circuit Breaker và xác thực Webhook HMAC-SHA256).
+
+  Hướng dẫn chạy trên Postman:
+  1. Khởi động máy chủ Backend tại http://localhost:3001.
+  2. Import tệp này vào Postman -> chọn Collection -> bấm Run.
+  3. Đặt Delay = 250ms để chạy tuần tự ổn định không chạm ngưỡng chống Bot (5 req/s).
+variables:
+  baseUrl: http://localhost:3001
+  tokenKhachHang: ""
+  tokenKhachHang2: ""
+  tokenQuanTri: ""
+  tokenKinhDoanh: ""
+  maThuThach: ""
+  maOtp: ""
+  khoaChongTrungTc04: ""
+  tonKhaDungTruoc: "0"
+  maPhienGiu: ""
+  khoaDonHangTc07: ""
+  maDonHang: ""
+  khoaThanhToanTc08: ""
+  maPhienGiuHuy: ""
+  maDonHangHuy: ""
+  maDonHangNgatMach: ""

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/products?search=iPhone"
+method: GET
+queryParams:
+  search: iPhone
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC01b: Tìm kiếm khớp từ khóa iPhone trả HTTP 200 & >= 1 kết quả', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().length).to.be.at.least(1);
+      });
+    language: text/javascript
+order: 2000

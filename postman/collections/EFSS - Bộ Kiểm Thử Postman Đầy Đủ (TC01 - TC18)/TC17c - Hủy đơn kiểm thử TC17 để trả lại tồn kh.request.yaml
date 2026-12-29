@@ -1,0 +1,14 @@
+$kind: http-request
+name: TC17c - Hủy đơn kiểm thử TC17 để trả lại tồn kho sạch
+url: "{{baseUrl}}/api/orders/{{maDonHangNgatMach}}/cancel"
+method: POST
+headers:
+  Authorization: Bearer {{tokenKhachHang2}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC17c: Hủy đơn kiểm thử & hoàn kho thành công (HTTP 200)', () => {
+        pm.response.to.have.status(200);
+      });
+    language: text/javascript
+order: 32000

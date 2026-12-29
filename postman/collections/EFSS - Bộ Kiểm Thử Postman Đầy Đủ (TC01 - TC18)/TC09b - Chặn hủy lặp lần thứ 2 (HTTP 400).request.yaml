@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+method: POST
+headers:
+  Authorization: Bearer {{tokenKhachHang}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC09b: Hủy lặp lần 2 bị từ chối HTTP 400, không hoàn kho kép', () => {
+        pm.response.to.have.status(400);
+      });
+    language: text/javascript
+order: 19000

@@ -1,0 +1,26 @@
+$kind: http-request
+name: TC03a - Đăng nhập khách hàng Bước 1 (Yêu cầu 2FA OTP)
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "user@example.com",
+      "password": "password123"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC03a: Trả HTTP 200 kèm thử thách xác thực 2 lớp (2FA OTP)', () => {
+        pm.response.to.have.status(200);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu.requiresTwoFactor).to.eql(true);
+        pm.expect(duLieu.challengeToken).to.be.a('string');
+        pm.collectionVariables.set('maThuThach', duLieu.challengeToken);
+        pm.collectionVariables.set('maOtp', duLieu.devOtpHint || '123456');
+      });
+    language: text/javascript
+order: 5000

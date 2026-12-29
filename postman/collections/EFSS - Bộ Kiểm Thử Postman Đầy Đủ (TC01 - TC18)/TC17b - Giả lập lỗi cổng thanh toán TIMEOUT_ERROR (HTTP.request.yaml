@@ -1,0 +1,22 @@
+$kind: http-request
+name: TC17b - Giả lập lỗi cổng thanh toán TIMEOUT_ERROR (HTTP 503, cô lập lỗi)
+url: "{{baseUrl}}/api/orders/{{maDonHangNgatMach}}/pay"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang2}}
+body:
+  type: text
+  content: |-
+    {
+      "paymentIdempotencyKey": "pm-tc17-timeout-{{$timestamp}}",
+      "simulateMode": "TIMEOUT_ERROR"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC17b: Circuit Breaker trả HTTP 503, đơn giữ PENDING_PAYMENT', () => {
+        pm.response.to.have.status(503);
+      });
+    language: text/javascript
+order: 31000

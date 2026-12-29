@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/reservations"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{tokenKhachHang}}
+body:
+  type: text
+  content: |-
+    {
+      "items": [
+        { "productId": 1, "quantity": 2 }
+      ],
+      "idempotencyKey": "{{khoaChongTrungTc04}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC05: Gửi lặp cùng idempotencyKey trả về đúng mã phiên giữ chỗ cũ', () => {
+        pm.response.to.have.status(201);
+        const duLieu = pm.response.json();
+        pm.expect(String(duLieu.id)).to.eql(pm.collectionVariables.get('maPhienGiu'));
+      });
+    language: text/javascript
+order: 10000

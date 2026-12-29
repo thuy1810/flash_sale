@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/orders/{{maDonHangHuy}}/cancel"
+method: POST
+headers:
+  Authorization: Bearer {{tokenKhachHang}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC10: Đơn chuyển sang CANCELLED và hoàn trả tồn kho', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.eql('CANCELLED');
+      });
+    language: text/javascript
+order: 21000

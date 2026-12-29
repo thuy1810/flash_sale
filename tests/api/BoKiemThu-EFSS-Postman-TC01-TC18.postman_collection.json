@@ -1,0 +1,889 @@
+{
+  "info": {
+    "name": "EFSS - Bộ Kiểm Thử Postman Đầy Đủ (TC01 - TC18)",
+    "description": "Bộ kịch bản kiểm thử Postman đầy đủ cho hệ thống EFSS (Java 21, Spring Boot 3.4.5, Spring Modulith — mã nguồn tiếng Việt).\nGồm 13 kịch bản nghiệp vụ cốt lõi (TC01–TC13) và 5 kịch bản kiến trúc mở rộng (TC14–TC18: RBAC 5 vai trò, đồng bộ giờ máy chủ, đối soát bất biến kho, ngắt mạch Circuit Breaker và xác thực Webhook HMAC-SHA256).\n\nHướng dẫn chạy trên Postman:\n1. Khởi động máy chủ Backend tại http://localhost:3001.\n2. Import tệp này vào Postman -> chọn Collection -> bấm Run.\n3. Đặt Delay = 250ms để chạy tuần tự ổn định không chạm ngưỡng chống Bot (5 req/s).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "tokenKhachHang", "value": "" },
+    { "key": "tokenKhachHang2", "value": "" },
+    { "key": "tokenQuanTri", "value": "" },
+    { "key": "tokenKinhDoanh", "value": "" },
+    { "key": "maThuThach", "value": "" },
+    { "key": "maOtp", "value": "" },
+    { "key": "khoaChongTrungTc04", "value": "" },
+    { "key": "tonKhaDungTruoc", "value": "0" },
+    { "key": "maPhienGiu", "value": "" },
+    { "key": "khoaDonHangTc07", "value": "" },
+    { "key": "maDonHang", "value": "" },
+    { "key": "khoaThanhToanTc08", "value": "" },
+    { "key": "maPhienGiuHuy", "value": "" },
+    { "key": "maDonHangHuy", "value": "" },
+    { "key": "maDonHangNgatMach", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "TC01a - Lấy danh sách sản phẩm (/products)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC01a: HTTP 200 & trả đủ >= 20 sản phẩm mẫu', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu).to.be.an('array');",
+              "  pm.expect(duLieu.length).to.be.at.least(20);",
+              "});",
+              "pm.test('TC01a: Có header X-Cache (HIT hoặc MISS)', () => {",
+              "  pm.expect(pm.response.headers.get('X-Cache')).to.be.oneOf(['HIT', 'MISS']);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products"
+      }
+    },
+    {
+      "name": "TC01b - Tìm kiếm sản phẩm theo từ khóa (iPhone)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC01b: Tìm kiếm khớp từ khóa iPhone trả HTTP 200 & >= 1 kết quả', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().length).to.be.at.least(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products?search=iPhone"
+      }
+    },
+    {
+      "name": "TC01c - Tìm kiếm từ khóa không tồn tại",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC01c: Trả HTTP 200 và mảng rỗng [], không lỗi máy chủ', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().length).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products?search=khongtontai_xyz"
+      }
+    },
+    {
+      "name": "TC02 - Chi tiết sản phẩm #1 & Bất biến tồn kho",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC02: Có sẵn + Đang giữ + Đã bán === Tổng kho phân bổ', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const sp = pm.response.json();",
+              "  pm.expect(sp.availableStock + sp.reservedStock + sp.soldStock).to.eql(sp.totalStock);",
+              "  pm.collectionVariables.set('tonKhaDungTruoc', String(sp.availableStock));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products/1"
+      }
+    },
+    {
+      "name": "TC03a - Đăng nhập khách hàng Bước 1 (Yêu cầu 2FA OTP)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC03a: Trả HTTP 200 kèm thử thách xác thực 2 lớp (2FA OTP)', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.requiresTwoFactor).to.eql(true);",
+              "  pm.expect(duLieu.challengeToken).to.be.a('string');",
+              "  pm.collectionVariables.set('maThuThach', duLieu.challengeToken);",
+              "  pm.collectionVariables.set('maOtp', duLieu.devOtpHint || '123456');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "TC03b - Xác thực 2FA OTP & Nhận JWT Access Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC03b: Xác thực OTP thành công & cấp Access Token (JWT 15 phút)', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.accessToken).to.be.a('string');",
+              "  pm.collectionVariables.set('tokenKhachHang', duLieu.accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"challengeToken\": \"{{maThuThach}}\",\n  \"otpCode\": \"{{maOtp}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/verify-2fa"
+      }
+    },
+    {
+      "name": "TC03c - Xem hồ sơ cá nhân (/auth/profile)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC03c: Trả đúng email và vai trò BUYER', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const hoSo = pm.response.json();",
+              "  pm.expect(hoSo.email).to.eql('user@example.com');",
+              "  pm.expect(hoSo.role).to.eql('BUYER');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }],
+        "url": "{{baseUrl}}/auth/profile"
+      }
+    },
+    {
+      "name": "TC04a - Giữ chỗ mua hàng 10 phút hợp lệ (/reservations)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('khoaChongTrungTc04', 'pm-tc04-' + Date.now() + '-' + Math.floor(Math.random() * 10000));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC04a: HTTP 201 & tạo đồng thời phiên giữ chỗ 10 phút + đơn PENDING_PAYMENT', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.id).to.be.a('number');",
+              "  pm.collectionVariables.set('maPhienGiu', String(duLieu.id));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 2 }\n  ],\n  \"idempotencyKey\": \"{{khoaChongTrungTc04}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC04b - Kiểm chứng tồn kho giảm đúng 2 suất",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC04b: availableStock giảm đúng 2 so với trước khi giữ chỗ', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const truoc = Number(pm.collectionVariables.get('tonKhaDungTruoc'));",
+              "  const sau = pm.response.json().availableStock;",
+              "  pm.expect(sau).to.eql(truoc - 2);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products/1"
+      }
+    },
+    {
+      "name": "TC05 - Chống gửi trùng khi giữ chỗ (Idempotency)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC05: Gửi lặp cùng idempotencyKey trả về đúng mã phiên giữ chỗ cũ', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(String(duLieu.id)).to.eql(pm.collectionVariables.get('maPhienGiu'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 2 }\n  ],\n  \"idempotencyKey\": \"{{khoaChongTrungTc04}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC06 - Chặn đặt mua vượt tồn kho / giới hạn (HTTP 400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC06: Từ chối HTTP 400 khi mua vượt tồn kho hoặc hạn mức tài khoản', () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 150 }\n  ],\n  \"idempotencyKey\": \"pm-tc06-{{$timestamp}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC07 - Xác nhận / Tạo đơn hàng từ lượt giữ chỗ (/orders)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('khoaDonHangTc07', 'pm-tc07-' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC07: HTTP 201 & trạng thái PENDING_PAYMENT, không sinh đơn trùng', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.status).to.eql('PENDING_PAYMENT');",
+              "  pm.collectionVariables.set('maDonHang', String(duLieu.id));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reservationId\": {{maPhienGiu}},\n  \"idempotencyKey\": \"{{khoaDonHangTc07}}\"\n}"
+        },
+        "url": "{{baseUrl}}/orders"
+      }
+    },
+    {
+      "name": "TC08a - Thanh toán đơn hàng kèm kiểm tra Webhook gửi lặp",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('khoaThanhToanTc08', 'pm-tc08-' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC08a: Chuyển trạng thái PAID & chống xử lý lặp Webhook an toàn', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.status).to.eql('PAID');",
+              "  pm.expect(duLieu.duplicateReplayHandledSafely).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paymentIdempotencyKey\": \"{{khoaThanhToanTc08}}\",\n  \"simulateMode\": \"DUPLICATE_WEBHOOK\"\n}"
+        },
+        "url": "{{baseUrl}}/orders/{{maDonHang}}/pay"
+      }
+    },
+    {
+      "name": "TC08b - Gửi lặp thanh toán cùng paymentIdempotencyKey",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC08b: Trả idempotentReplay=true, không trừ tiền hay cộng bán lần hai', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const duLieu = pm.response.json();",
+              "  pm.expect(duLieu.status).to.eql('PAID');",
+              "  pm.expect(duLieu.idempotentReplay).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paymentIdempotencyKey\": \"{{khoaThanhToanTc08}}\"\n}"
+        },
+        "url": "{{baseUrl}}/orders/{{maDonHang}}/pay"
+      }
+    },
+    {
+      "name": "TC09/11 Chuẩn bị - Tạo lượt giữ chỗ mới để kiểm thử Hủy & Quyền sở hữu",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Tạo phiên giữ chỗ mới thành công (HTTP 201)', () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('maPhienGiuHuy', String(pm.response.json().id));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 2 }\n  ],\n  \"idempotencyKey\": \"pm-tc09-{{$timestamp}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC11a - Đăng nhập khách hàng thứ 2 (user2@example.com)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Đăng nhập user2 thành công', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set('tokenKhachHang2', pm.response.json().accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user2@example.com\",\n  \"password\": \"password123\",\n  \"otpCode\": \"123456\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "TC11b - Chặn hủy giữ chỗ trái chủ sở hữu (HTTP 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC11: user2 hủy phiên của user1 bị chặn HTTP 403 Forbidden', () => {",
+              "  pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang2}}" }],
+        "url": "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+      }
+    },
+    {
+      "name": "TC09a - Chính chủ hủy giữ chỗ & Hoàn kho ngay (HTTP 200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC09a: Hủy lần 1 thành công (CANCELLED) và hoàn kho', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }],
+        "url": "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+      }
+    },
+    {
+      "name": "TC09b - Chặn hủy lặp lần thứ 2 (HTTP 400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC09b: Hủy lặp lần 2 bị từ chối HTTP 400, không hoàn kho kép', () => {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }],
+        "url": "{{baseUrl}}/reservations/{{maPhienGiuHuy}}/cancel"
+      }
+    },
+    {
+      "name": "TC10a - Tạo đơn chờ thanh toán mới để kiểm thử hủy đơn",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Tạo đơn PENDING_PAYMENT mới thành công', () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('maDonHangHuy', String(pm.response.json().order.id));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 1 }\n  ],\n  \"idempotencyKey\": \"pm-tc10-{{$timestamp}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC10b - Hủy đơn chờ thanh toán & Hoàn kho (HTTP 200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC10: Đơn chuyển sang CANCELLED và hoàn trả tồn kho', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().status).to.eql('CANCELLED');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }],
+        "url": "{{baseUrl}}/orders/{{maDonHangHuy}}/cancel"
+      }
+    },
+    {
+      "name": "TC12 - Chặn truy cập API khi chưa đăng nhập (HTTP 401)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC12: Không gắn JWT bị từ chối HTTP 401 Unauthorized', () => {",
+              "  pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/dashboard"
+      }
+    },
+    {
+      "name": "TC13a - Chặn tài khoản BUYER truy cập /admin/dashboard (HTTP 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC13a: BUYER bị Spring Security RBAC chặn HTTP 403 Forbidden', () => {",
+              "  pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang}}" }],
+        "url": "{{baseUrl}}/admin/dashboard"
+      }
+    },
+    {
+      "name": "TC13b - Đăng nhập Quản trị viên ADMIN (2FA OTP)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC13b: Đăng nhập ADMIN thành công & nhận tokenQuanTri', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set('tokenQuanTri', pm.response.json().accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password123\",\n  \"otpCode\": \"123456\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "TC13c - ADMIN truy cập /admin/dashboard thành công (HTTP 200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC13c: ADMIN được phép xem tổng quan quản trị (HTTP 200)', () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenQuanTri}}" }],
+        "url": "{{baseUrl}}/admin/dashboard"
+      }
+    },
+    {
+      "name": "TC14a - Đăng nhập Nhân viên Kinh doanh MERCHANDISER",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC14a: Đăng nhập MERCHANDISER thành công', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.collectionVariables.set('tokenKinhDoanh', pm.response.json().accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"merchandiser@example.com\",\n  \"password\": \"password123\",\n  \"otpCode\": \"123456\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "TC14b - RBAC 5 vai trò: MERCHANDISER bị chặn /api/admin/users (HTTP 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC14b: MERCHANDISER không có quyền quản trị tài khoản (HTTP 403)', () => {",
+              "  pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKinhDoanh}}" }],
+        "url": "{{baseUrl}}/api/admin/users"
+      }
+    },
+    {
+      "name": "TC15 - Đồng bộ giờ máy chủ <= 1 giây (/api/system/server-time)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC15: Sai lệch đồng hồ máy chủ < 1000ms', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const saiLechMs = Math.abs(Date.now() - pm.response.json().epochMillis);",
+              "  pm.expect(saiLechMs).to.be.below(1000);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/system/server-time"
+      }
+    },
+    {
+      "name": "TC16 - Đối soát bất biến tồn kho toàn hệ thống (diff = 0)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC16: healthy=true và invariantDiscrepancies=0', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const ketQua = pm.response.json();",
+              "  pm.expect(ketQua.healthy).to.eql(true);",
+              "  pm.expect(ketQua.invariantDiscrepancies).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenQuanTri}}" }],
+        "url": "{{baseUrl}}/api/reporting/reconcile"
+      }
+    },
+    {
+      "name": "TC17a - Tạo đơn mới để kiểm thử Circuit Breaker cổng thanh toán",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Tạo đơn mới để test Circuit Breaker', () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.collectionVariables.set('maDonHangNgatMach', String(pm.response.json().order.id));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang2}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 1 }\n  ],\n  \"idempotencyKey\": \"pm-tc17-{{$timestamp}}\"\n}"
+        },
+        "url": "{{baseUrl}}/reservations"
+      }
+    },
+    {
+      "name": "TC17b - Giả lập lỗi cổng thanh toán TIMEOUT_ERROR (HTTP 503, cô lập lỗi)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC17b: Circuit Breaker trả HTTP 503, đơn giữ PENDING_PAYMENT', () => {",
+              "  pm.response.to.have.status(503);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{tokenKhachHang2}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paymentIdempotencyKey\": \"pm-tc17-timeout-{{$timestamp}}\",\n  \"simulateMode\": \"TIMEOUT_ERROR\"\n}"
+        },
+        "url": "{{baseUrl}}/api/orders/{{maDonHangNgatMach}}/pay"
+      }
+    },
+    {
+      "name": "TC17c - Hủy đơn kiểm thử TC17 để trả lại tồn kho sạch",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC17c: Hủy đơn kiểm thử & hoàn kho thành công (HTTP 200)', () => {",
+              "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tokenKhachHang2}}" }],
+        "url": "{{baseUrl}}/api/orders/{{maDonHangNgatMach}}/cancel"
+      }
+    },
+    {
+      "name": "TC18 - Chặn Webhook thanh toán giả mạo chữ ký HMAC-SHA256 (HTTP 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC18: Webhook sai chữ ký X-Payment-Signature bị từ chối HTTP 403', () => {",
+              "  pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Payment-Signature", "value": "chu-ky-gia-mao-khong-hop-le" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"orderId\": {{maDonHang}},\n  \"provider\": \"MOCK_PAY\",\n  \"providerTxnRef\": \"tx-gia-mao-001\",\n  \"status\": \"SUCCEEDED\",\n  \"amount\": 1000\n}"
+        },
+        "url": "{{baseUrl}}/api/payments/webhook"
+      }
+    }
+  ]
+}

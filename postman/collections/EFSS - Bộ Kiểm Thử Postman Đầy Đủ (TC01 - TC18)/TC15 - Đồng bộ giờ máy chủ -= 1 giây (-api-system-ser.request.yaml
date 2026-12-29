@@ -1,0 +1,14 @@
+$kind: http-request
+name: TC15 - Đồng bộ giờ máy chủ <= 1 giây (/api/system/server-time)
+url: "{{baseUrl}}/api/system/server-time"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC15: Sai lệch đồng hồ máy chủ < 1000ms', () => {
+        pm.response.to.have.status(200);
+        const saiLechMs = Math.abs(Date.now() - pm.response.json().epochMillis);
+        pm.expect(saiLechMs).to.be.below(1000);
+      });
+    language: text/javascript
+order: 28000

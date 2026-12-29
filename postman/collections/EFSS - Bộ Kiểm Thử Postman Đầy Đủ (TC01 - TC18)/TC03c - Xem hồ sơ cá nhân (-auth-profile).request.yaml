@@ -1,0 +1,17 @@
+$kind: http-request
+name: TC03c - Xem hồ sơ cá nhân (/auth/profile)
+url: "{{baseUrl}}/auth/profile"
+method: GET
+headers:
+  Authorization: Bearer {{tokenKhachHang}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC03c: Trả đúng email và vai trò BUYER', () => {
+        pm.response.to.have.status(200);
+        const hoSo = pm.response.json();
+        pm.expect(hoSo.email).to.eql('user@example.com');
+        pm.expect(hoSo.role).to.eql('BUYER');
+      });
+    language: text/javascript
+order: 7000

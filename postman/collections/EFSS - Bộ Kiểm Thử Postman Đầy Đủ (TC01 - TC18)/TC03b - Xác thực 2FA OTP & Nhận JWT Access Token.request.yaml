@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/verify-2fa"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "challengeToken": "{{maThuThach}}",
+      "otpCode": "{{maOtp}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('TC03b: Xác thực OTP thành công & cấp Access Token (JWT 15 phút)', () => {
+        pm.response.to.have.status(200);
+        const duLieu = pm.response.json();
+        pm.expect(duLieu.accessToken).to.be.a('string');
+        pm.collectionVariables.set('tokenKhachHang', duLieu.accessToken);
+      });
+    language: text/javascript
+order: 6000

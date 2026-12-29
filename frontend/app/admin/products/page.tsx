@@ -4,294 +4,330 @@ import { useState, useEffect, useCallback, FormEvent } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { Plus, PackagePlus, Pencil, Trash2, Zap, X, Search } from 'lucide-react';
-import { api } from '@/lib/api';
-import { API_ENDPOINTS, SOCKET_EVENTS } from '@/constants';
-import { formatCurrency } from '@/lib/utils';
-import { getProductImage, PRODUCT_CATEGORIES } from '@/lib/product-helpers';
-import { useSocketEvent } from '@/hooks/useSocket';
-import { useAuth } from '@/contexts/AuthContext';
-import { Button, PageSpinner } from '@/components/ui';
-import type { Product, StockUpdatedEvent } from '@/types';
+import { goiApi } from '@/thu-vien/goiApi';
+import { DIEM_CUOI_API, SU_KIEN_WEBSOCKET } from '@/hang-so';
+import { dinhDangTienTe } from '@/thu-vien/tienIch';
+import { layAnhSanPham, DANH_MUC_SAN_PHAM } from '@/thu-vien/troGiupSanPham';
+import { useSuKienWebSocket } from '@/moc-xu-ly/useSuKienWebSocket';
+import { useXacThuc } from '@/ngu-canh/NguCanhXacThuc';
+import { NutBam, VongXoayTrang } from '@/thanh-phan/giao-dien';
+import type { SanPham, SuKienCapNhatTonKho } from '@/kieu-du-lieu';
 
-const PRESET_IMAGES = [
-    { label: 'Điện thoại iPhone', url: '/images/products/phone-iphone.jpg' },
-    { label: 'Điện thoại Samsung', url: '/images/products/phone-samsung.jpg' },
-    { label: 'Tivi OLED 4K', url: '/images/products/tv-oled.jpg' },
-    { label: 'Nồi chiên không dầu', url: '/images/products/kitchen-airfryer.jpg' },
-    { label: 'Máy pha cà phê', url: '/images/products/kitchen-coffee.jpg' },
-    { label: 'Laptop / MacBook', url: '/images/products/laptop-macbook.jpg' },
-    { label: 'Máy giặt Inverter', url: '/images/products/appliance-washer.jpg' },
-    { label: 'Điều hòa Inverter', url: '/images/products/appliance-ac.jpg' },
-    { label: 'Máy lọc không khí', url: '/images/products/health-purifier.svg' },
-    { label: 'Robot hút bụi', url: '/images/products/health-robot.svg' },
-    { label: 'Tai nghe chống ồn', url: '/images/products/audio-headphone.svg' },
-    { label: 'Loa Bluetooth', url: '/images/products/audio-speaker.svg' },
+/** Bộ ảnh mẫu có sẵn để chọn nhanh khi thêm hoặc cập nhật sản phẩm. */
+const ANH_SAN_PHAM_CO_SAN = [
+    { nhan: 'Điện thoại iPhone', duongDan: '/images/products/phone-iphone.jpg' },
+    { nhan: 'Điện thoại Samsung', duongDan: '/images/products/phone-samsung.jpg' },
+    { nhan: 'Tivi OLED 4K', duongDan: '/images/products/tv-oled.jpg' },
+    { nhan: 'Nồi chiên không dầu', duongDan: '/images/products/kitchen-airfryer.jpg' },
+    { nhan: 'Máy pha cà phê', duongDan: '/images/products/kitchen-coffee.jpg' },
+    { nhan: 'Laptop / MacBook', duongDan: '/images/products/laptop-macbook.jpg' },
+    { nhan: 'Máy giặt Inverter', duongDan: '/images/products/appliance-washer.jpg' },
+    { nhan: 'Điều hòa Inverter', duongDan: '/images/products/appliance-ac.jpg' },
+    { nhan: 'Máy lọc không khí', duongDan: '/images/products/health-purifier.svg' },
+    { nhan: 'Robot hút bụi', duongDan: '/images/products/health-robot.svg' },
+    { nhan: 'Tai nghe chống ồn', duongDan: '/images/products/audio-headphone.svg' },
+    { nhan: 'Loa Bluetooth', duongDan: '/images/products/audio-speaker.svg' },
 ];
 
-export default function AdminProductsPage() {
-    const { user } = useAuth();
-    const canManageCatalog = user?.role === 'ADMIN' || user?.role === 'MERCHANDISER';
-    const canRestock = user?.role === 'ADMIN' || user?.role === 'OPERATIONS' || user?.role === 'MERCHANDISER';
-    const isAdmin = user?.role === 'ADMIN';
-    const isOps = user?.role === 'OPERATIONS';
+type BoLocTonKho = 'ALL' | 'LOW' | 'OUT' | 'HELD';
 
-    const [products, setProducts] = useState<Product[]>([]);
-    const [search, setSearch] = useState('');
-    const [stockFilter, setStockFilter] = useState<'ALL' | 'LOW' | 'OUT' | 'HELD'>('ALL');
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+/** Trang quản trị danh mục sản phẩm, thiết lập giá sàn an toàn và nhập xuất tồn kho. */
+export default function TrangQuanLySanPham() {
+    const { nguoiDung } = useXacThuc();
+    const coQuyenQuanLyDanhMuc =
+        nguoiDung?.role === 'ADMIN' || nguoiDung?.role === 'MERCHANDISER';
+    const coQuyenNhapKho =
+        nguoiDung?.role === 'ADMIN' ||
+        nguoiDung?.role === 'OPERATIONS' ||
+        nguoiDung?.role === 'MERCHANDISER';
+    const laQuanTri = nguoiDung?.role === 'ADMIN';
+    const laVanHanh = nguoiDung?.role === 'OPERATIONS';
 
-    // Modal state
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-    const [isSaving, setIsSaving] = useState(false);
+    const [danhSachSanPham, setDanhSachSanPham] = useState<SanPham[]>([]);
+    const [tuKhoaTimKiem, setTuKhoaTimKiem] = useState('');
+    const [boLocTonKho, setBoLocTonKho] = useState<BoLocTonKho>('ALL');
+    const [dangTai, setDangTai] = useState(true);
+    const [loi, setLoi] = useState<string | null>(null);
 
-    // Form fields
-    const [name, setName] = useState('');
-    const [category, setCategory] = useState(PRODUCT_CATEGORIES[0].name);
-    const [brand, setBrand] = useState('Apple');
-    const [price, setPrice] = useState('9990000');
-    const [originalPrice, setOriginalPrice] = useState('12990000');
-    const [safetyFloorPrice, setSafetyFloorPrice] = useState('8000000');
-    const [totalStock, setTotalStock] = useState('50');
-    const [imageUrl, setImageUrl] = useState(PRESET_IMAGES[0].url);
-    const [badge, setBadge] = useState('FLASH SALE');
-    const [isFlashSale, setIsFlashSale] = useState(true);
-    const [description, setDescription] = useState('');
+    // Trạng thái hộp thoại thêm / sửa sản phẩm
+    const [moHopThoai, setMoHopThoai] = useState(false);
+    const [sanPhamDangSua, setSanPhamDangSua] = useState<SanPham | null>(null);
+    const [dangLuu, setDangLuu] = useState(false);
 
-    const fetchProducts = useCallback(async () => {
+    // Các trường biểu mẫu sản phẩm
+    const [tenSanPham, setTenSanPham] = useState('');
+    const [danhMuc, setDanhMuc] = useState(DANH_MUC_SAN_PHAM[0].ten);
+    const [thuongHieu, setThuongHieu] = useState('Apple');
+    const [giaBan, setGiaBan] = useState('9990000');
+    const [giaGoc, setGiaGoc] = useState('12990000');
+    const [giaSanAnToan, setGiaSanAnToan] = useState('8000000');
+    const [tongTonKho, setTongTonKho] = useState('50');
+    const [duongDanAnh, setDuongDanAnh] = useState(ANH_SAN_PHAM_CO_SAN[0].duongDan);
+    const [nhanNoiBat, setNhanNoiBat] = useState('FLASH SALE');
+    const [laFlashSale, setLaFlashSale] = useState(true);
+    const [moTa, setMoTa] = useState('');
+
+    const taiDanhSachSanPham = useCallback(async () => {
         try {
-            const res = await api.get<Product[]>(API_ENDPOINTS.ADMIN_PRODUCTS);
-            setProducts(res.data);
-            setError(null);
+            const phanHoi = await goiApi.get<SanPham[]>(DIEM_CUOI_API.QUAN_TRI_SAN_PHAM);
+            setDanhSachSanPham(phanHoi.data);
+            setLoi(null);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Không thể tải danh sách sản phẩm');
+            setLoi(err.response?.data?.message || 'Không thể tải danh sách sản phẩm');
         } finally {
-            setIsLoading(false);
+            setDangTai(false);
         }
     }, []);
 
     useEffect(() => {
-        fetchProducts();
-    }, [fetchProducts]);
+        taiDanhSachSanPham();
+    }, [taiDanhSachSanPham]);
 
-    useSocketEvent<StockUpdatedEvent>(
-        SOCKET_EVENTS.STOCK_UPDATED,
-        (event) => {
-            setProducts((prev) =>
-                prev.map((p) =>
-                    p.id === event.productId
+    useSuKienWebSocket<SuKienCapNhatTonKho>(
+        SU_KIEN_WEBSOCKET.CAP_NHAT_TON_KHO,
+        (suKien) => {
+            setDanhSachSanPham((truocDo) =>
+                truocDo.map((sp) =>
+                    sp.id === suKien.productId
                         ? {
-                            ...p,
-                            availableStock: event.availableStock,
-                            reservedStock: event.reservedStock,
-                            soldStock: event.soldStock,
-                        }
-                        : p
+                              ...sp,
+                              availableStock: suKien.availableStock,
+                              reservedStock: suKien.reservedStock,
+                              soldStock: suKien.soldStock,
+                          }
+                        : sp
                 )
             );
         },
         []
     );
 
-    const openCreateModal = () => {
-        setEditingProduct(null);
-        setName('');
-        setCategory(PRODUCT_CATEGORIES[0].name);
-        setBrand('Apple');
-        setPrice('9990000');
-        setOriginalPrice('12990000');
-        setSafetyFloorPrice('8000000');
-        setTotalStock('50');
-        setImageUrl(PRESET_IMAGES[0].url);
-        setBadge('FLASH SALE');
-        setIsFlashSale(true);
-        setDescription('');
-        setModalOpen(true);
+    const moHopThoaiTaoMoi = () => {
+        setSanPhamDangSua(null);
+        setTenSanPham('');
+        setDanhMuc(DANH_MUC_SAN_PHAM[0].ten);
+        setThuongHieu('Apple');
+        setGiaBan('9990000');
+        setGiaGoc('12990000');
+        setGiaSanAnToan('8000000');
+        setTongTonKho('50');
+        setDuongDanAnh(ANH_SAN_PHAM_CO_SAN[0].duongDan);
+        setNhanNoiBat('FLASH SALE');
+        setLaFlashSale(true);
+        setMoTa('');
+        setMoHopThoai(true);
     };
 
-    const openEditModal = (p: Product) => {
-        setEditingProduct(p);
-        setName(p.name);
-        setCategory(p.category || PRODUCT_CATEGORIES[0].name);
-        setBrand(p.brand || '');
-        setPrice(String(Number(p.price)));
-        setOriginalPrice(p.originalPrice ? String(Number(p.originalPrice)) : '');
-        setSafetyFloorPrice(p.safetyFloorPrice ? String(Number(p.safetyFloorPrice)) : '');
-        setTotalStock(String(p.totalStock));
-        setImageUrl(p.imageUrl || PRESET_IMAGES[0].url);
-        setBadge(p.badge || '');
-        setIsFlashSale(Boolean(p.isFlashSale));
-        setDescription(p.description || '');
-        setModalOpen(true);
+    const moHopThoaiChinhSua = (sanPham: SanPham) => {
+        setSanPhamDangSua(sanPham);
+        setTenSanPham(sanPham.name);
+        setDanhMuc(sanPham.category || DANH_MUC_SAN_PHAM[0].ten);
+        setThuongHieu(sanPham.brand || '');
+        setGiaBan(String(Number(sanPham.price)));
+        setGiaGoc(sanPham.originalPrice ? String(Number(sanPham.originalPrice)) : '');
+        setGiaSanAnToan(sanPham.safetyFloorPrice ? String(Number(sanPham.safetyFloorPrice)) : '');
+        setTongTonKho(String(sanPham.totalStock));
+        setDuongDanAnh(sanPham.imageUrl || ANH_SAN_PHAM_CO_SAN[0].duongDan);
+        setNhanNoiBat(sanPham.badge || '');
+        setLaFlashSale(Boolean(sanPham.isFlashSale));
+        setMoTa(sanPham.description || '');
+        setMoHopThoai(true);
     };
 
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
-        setIsSaving(true);
+    const xuLyLuuSanPham = async (suKien: FormEvent) => {
+        suKien.preventDefault();
+        setDangLuu(true);
         try {
-            if (editingProduct) {
-                const payload: Record<string, any> = {
-                    name,
-                    category,
-                    brand,
-                    originalPrice: originalPrice ? Number(originalPrice) : Number(price),
-                    imageUrl,
-                    badge,
-                    description,
+            if (sanPhamDangSua) {
+                const duLieuGui: Record<string, any> = {
+                    name: tenSanPham,
+                    category: danhMuc,
+                    brand: thuongHieu,
+                    originalPrice: giaGoc ? Number(giaGoc) : Number(giaBan),
+                    imageUrl: duongDanAnh,
+                    badge: nhanNoiBat,
+                    description: moTa,
                 };
-                if (isAdmin && safetyFloorPrice) {
-                    payload.safetyFloorPrice = Number(safetyFloorPrice);
+                if (laQuanTri && giaSanAnToan) {
+                    duLieuGui.safetyFloorPrice = Number(giaSanAnToan);
                 }
-                const res = await api.patch<Product>(API_ENDPOINTS.ADMIN_MASTER_PRODUCT_DETAIL(editingProduct.id), payload);
-                setProducts((prev) => prev.map((p) => (p.id === editingProduct.id ? { ...p, ...res.data } : p)));
-                toast.success(`Đã cập nhật "${res.data.name}"`);
+                const phanHoi = await goiApi.patch<SanPham>(
+                    DIEM_CUOI_API.CHI_TIET_SAN_PHAM_GOC(sanPhamDangSua.id),
+                    duLieuGui
+                );
+                setDanhSachSanPham((truocDo) =>
+                    truocDo.map((sp) => (sp.id === sanPhamDangSua.id ? { ...sp, ...phanHoi.data } : sp))
+                );
+                toast.success(`Đã cập nhật "${phanHoi.data.name}"`);
             } else {
-                const res = await api.post<Product>(API_ENDPOINTS.ADMIN_MASTER_PRODUCTS, {
-                    name,
-                    category,
-                    brand,
-                    originalPrice: originalPrice ? Number(originalPrice) : Number(price),
-                    safetyFloorPrice: safetyFloorPrice ? Number(safetyFloorPrice) : undefined,
-                    price: Number(price),
-                    totalStock: Number(totalStock),
-                    imageUrl,
-                    badge,
-                    description,
+                const phanHoi = await goiApi.post<SanPham>(DIEM_CUOI_API.QUAN_TRI_SAN_PHAM_GOC, {
+                    name: tenSanPham,
+                    category: danhMuc,
+                    brand: thuongHieu,
+                    originalPrice: giaGoc ? Number(giaGoc) : Number(giaBan),
+                    safetyFloorPrice: giaSanAnToan ? Number(giaSanAnToan) : undefined,
+                    price: Number(giaBan),
+                    totalStock: Number(tongTonKho),
+                    imageUrl: duongDanAnh,
+                    badge: nhanNoiBat,
+                    description: moTa,
                 });
-                fetchProducts();
-                toast.success(`Đã thêm sản phẩm gốc "${res.data.name}"`);
+                taiDanhSachSanPham();
+                toast.success(`Đã thêm sản phẩm gốc "${phanHoi.data.name}"`);
             }
-            setModalOpen(false);
+            setMoHopThoai(false);
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Lưu sản phẩm thất bại');
         } finally {
-            setIsSaving(false);
+            setDangLuu(false);
         }
     };
 
-    const handleRestock = async (product: Product, amount: number) => {
-        if (!Number.isFinite(amount) || amount <= 0) {
+    const xuLyNhapKho = async (sanPham: SanPham, soLuongThem: number) => {
+        if (!Number.isFinite(soLuongThem) || soLuongThem <= 0) {
             toast.error('Số lượng nhập kho phải lớn hơn 0');
             return;
         }
         try {
-            const res = await api.patch<Product>(API_ENDPOINTS.ADMIN_PRODUCT_RESTOCK(product.id), { amount });
-            setProducts((prev) => prev.map((p) => (p.id === product.id ? res.data : p)));
-            toast.success(`Đã nhập thêm +${amount} tồn kho cho "${product.name}" (Realtime)`);
+            const phanHoi = await goiApi.patch<SanPham>(
+                DIEM_CUOI_API.NHAP_THEM_KHO_SAN_PHAM(sanPham.id),
+                { amount: soLuongThem }
+            );
+            setDanhSachSanPham((truocDo) =>
+                truocDo.map((sp) => (sp.id === sanPham.id ? phanHoi.data : sp))
+            );
+            toast.success(`Đã nhập thêm +${soLuongThem} tồn kho cho "${sanPham.name}" (Realtime)`);
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Nhập kho thất bại');
         }
     };
 
-    const handleCustomRestock = async (product: Product) => {
-        const input = window.prompt(`Nhập số lượng tồn kho muốn bổ sung cho "${product.name}":`, '50');
-        if (!input) return;
-        const amount = parseInt(input.trim(), 10);
-        await handleRestock(product, amount);
+    const xuLyNhapKhoTuyChinh = async (sanPham: SanPham) => {
+        const giaTriNhap = window.prompt(
+            `Nhập số lượng tồn kho muốn bổ sung cho "${sanPham.name}":`,
+            '50'
+        );
+        if (!giaTriNhap) return;
+        const soLuongThem = parseInt(giaTriNhap.trim(), 10);
+        await xuLyNhapKho(sanPham, soLuongThem);
     };
 
-    const handleDelete = async (product: Product) => {
-        if (!window.confirm(`Bạn chắc chắn muốn xóa "${product.name}"?`)) return;
+    const xuLyXoaSanPham = async (sanPham: SanPham) => {
+        if (!window.confirm(`Bạn chắc chắn muốn xóa "${sanPham.name}"?`)) return;
         try {
-            await api.delete(API_ENDPOINTS.ADMIN_MASTER_PRODUCT_DETAIL(product.id));
-            setProducts((prev) => prev.filter((p) => p.id !== product.id));
-            toast.success(`Đã ngừng kinh doanh sản phẩm #${product.id}`);
+            await goiApi.delete(DIEM_CUOI_API.CHI_TIET_SAN_PHAM_GOC(sanPham.id));
+            setDanhSachSanPham((truocDo) => truocDo.filter((sp) => sp.id !== sanPham.id));
+            toast.success(`Đã ngừng kinh doanh sản phẩm #${sanPham.id}`);
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Không thể xóa sản phẩm');
         }
     };
 
-    const filtered = products.filter((p) => {
-        if (stockFilter === 'LOW' && !(p.availableStock > 0 && p.availableStock <= 15)) return false;
-        if (stockFilter === 'OUT' && p.availableStock > 0) return false;
-        if (stockFilter === 'HELD' && p.reservedStock <= 0) return false;
-        if (!search.trim()) return true;
-        const q = search.toLowerCase();
+    const sanPhamDaLoc = danhSachSanPham.filter((sp) => {
+        if (boLocTonKho === 'LOW' && !(sp.availableStock > 0 && sp.availableStock <= 15)) return false;
+        if (boLocTonKho === 'OUT' && sp.availableStock > 0) return false;
+        if (boLocTonKho === 'HELD' && sp.reservedStock <= 0) return false;
+        if (!tuKhoaTimKiem.trim()) return true;
+        const tuKhoa = tuKhoaTimKiem.toLowerCase();
         return (
-            p.name.toLowerCase().includes(q) ||
-            (p.brand || '').toLowerCase().includes(q) ||
-            (p.category || '').toLowerCase().includes(q)
+            sp.name.toLowerCase().includes(tuKhoa) ||
+            (sp.brand || '').toLowerCase().includes(tuKhoa) ||
+            (sp.category || '').toLowerCase().includes(tuKhoa)
         );
     });
 
-    if (isLoading) return <PageSpinner />;
+    if (dangTai) return <VongXoayTrang />;
 
     return (
         <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold text-gray-900">
-                        {isOps ? 'Kho hàng & Nhập xuất Tồn kho' : isAdmin ? 'Sản phẩm, Giá sàn & Tồn kho' : 'Danh mục Sản phẩm & Tồn kho'}{' '}
-                        <span className="text-[#d70018]">({products.length})</span>
+                        {laVanHanh
+                            ? 'Kho hàng & Nhập xuất Tồn kho'
+                            : laQuanTri
+                                ? 'Sản phẩm, Giá sàn & Tồn kho'
+                                : 'Danh mục Sản phẩm & Tồn kho'}{' '}
+                        <span className="text-[#d70018]">({danhSachSanPham.length})</span>
                     </h1>
                     <p className="text-xs text-gray-500 mt-0.5">
-                        {isOps
+                        {laVanHanh
                             ? 'Theo dõi tồn kho gốc, phân bổ Flash Sale, suất đang giữ chỗ và bổ sung hàng vào kho thời gian thực'
-                            : isAdmin
+                            : laQuanTri
                                 ? 'Quản trị toàn bộ danh mục sản phẩm, thiết lập giá sàn an toàn (độc quyền ADMIN) và ngừng kinh doanh'
                                 : 'Thêm mới, chỉnh thông tin sản phẩm và theo dõi tồn kho đồng bộ thời gian thực'}
                     </p>
                 </div>
-                {canManageCatalog && (
-                    <Button
-                        onClick={openCreateModal}
+                {coQuyenQuanLyDanhMuc && (
+                    <NutBam
+                        onClick={moHopThoaiTaoMoi}
                         className="bg-[#d70018] hover:bg-[#b30014] text-white font-bold gap-1.5 self-start"
                     >
                         <Plus className="w-4 h-4" />
                         Thêm sản phẩm
-                    </Button>
+                    </NutBam>
                 )}
             </div>
 
-            {error && (
+            {loi && (
                 <div className="p-3 bg-red-50 border border-red-200 text-[#d70018] rounded-xl text-sm">
-                    {error}
+                    {loi}
                 </div>
             )}
 
-            {/* Quick Search & Inventory Filters */}
+            {/* Thanh tìm kiếm và lọc nhanh trạng thái tồn kho */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[220px] max-w-sm">
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        value={tuKhoaTimKiem}
+                        onChange={(e) => setTuKhoaTimKiem(e.target.value)}
                         placeholder="Tìm tên sản phẩm, hãng, danh mục..."
                         className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#d70018]"
                     />
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-xs">
-                    {[
-                        { key: 'ALL', label: `Tất cả (${products.length})` },
-                        { key: 'LOW', label: `Sắp hết (${products.filter((p) => p.availableStock > 0 && p.availableStock <= 15).length})` },
-                        { key: 'OUT', label: `Hết hàng (${products.filter((p) => p.availableStock <= 0).length})` },
-                        { key: 'HELD', label: `Đang giữ chỗ (${products.filter((p) => p.reservedStock > 0).length})` },
-                    ].map((tab) => (
+                    {(
+                        [
+                            { khoa: 'ALL', nhan: `Tất cả (${danhSachSanPham.length})` },
+                            {
+                                khoa: 'LOW',
+                                nhan: `Sắp hết (${danhSachSanPham.filter((sp) => sp.availableStock > 0 && sp.availableStock <= 15).length})`,
+                            },
+                            {
+                                khoa: 'OUT',
+                                nhan: `Hết hàng (${danhSachSanPham.filter((sp) => sp.availableStock <= 0).length})`,
+                            },
+                            {
+                                khoa: 'HELD',
+                                nhan: `Đang giữ chỗ (${danhSachSanPham.filter((sp) => sp.reservedStock > 0).length})`,
+                            },
+                        ] as { khoa: BoLocTonKho; nhan: string }[]
+                    ).map((the) => (
                         <button
-                            key={tab.key}
+                            key={the.khoa}
                             type="button"
-                            onClick={() => setStockFilter(tab.key as any)}
+                            onClick={() => setBoLocTonKho(the.khoa)}
                             className={`px-3 py-1.5 rounded-full font-bold transition-colors cursor-pointer ${
-                                stockFilter === tab.key
+                                boLocTonKho === the.khoa
                                     ? 'bg-[#d70018] text-white'
                                     : 'bg-gray-100 text-gray-700 hover:bg-red-50 hover:text-[#d70018]'
                             }`}
                         >
-                            {tab.label}
+                            {the.nhan}
                         </button>
                     ))}
                 </div>
             </div>
 
-            {/* Products Table */}
+            {/* Bảng danh sách sản phẩm */}
             <div className="rounded-xl border border-gray-200 overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                     <thead className="bg-gray-50 border-b border-gray-200 text-[11px] font-bold uppercase text-gray-500">
                         <tr>
                             <th className="px-4 py-3">Sản phẩm</th>
-                            {isOps ? (
+                            {laVanHanh ? (
                                 <th className="px-3 py-3 text-center">Kho gốc</th>
                             ) : (
                                 <th className="px-3 py-3">Giá bán / Giá sàn</th>
@@ -303,14 +339,14 @@ export default function AdminProductsPage() {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 text-sm">
-                        {filtered.map((p) => (
-                            <tr key={p.id} className="hover:bg-red-50/20 transition-colors">
+                        {sanPhamDaLoc.map((sp) => (
+                            <tr key={sp.id} className="hover:bg-red-50/20 transition-colors">
                                 <td className="px-4 py-3">
                                     <div className="flex items-center gap-3 min-w-[240px]">
                                         <div className="relative w-11 h-11 rounded-lg border border-gray-100 bg-white shrink-0 overflow-hidden p-1">
                                             <Image
-                                                src={getProductImage(p)}
-                                                alt={p.name}
+                                                src={layAnhSanPham(sp)}
+                                                alt={sp.name}
                                                 fill
                                                 className="object-contain p-0.5"
                                                 sizes="44px"
@@ -318,8 +354,10 @@ export default function AdminProductsPage() {
                                         </div>
                                         <div className="min-w-0">
                                             <div className="font-bold text-gray-900 line-clamp-1 flex items-center gap-1.5">
-                                                <span>#{p.id} {p.name}</span>
-                                                {p.isFlashSale && (
+                                                <span>
+                                                    #{sp.id} {sp.name}
+                                                </span>
+                                                {sp.isFlashSale && (
                                                     <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-red-50 text-[#d70018] text-[10px] font-extrabold shrink-0">
                                                         <Zap className="w-2.5 h-2.5 fill-[#d70018] mr-0.5" />
                                                         SALE
@@ -327,26 +365,28 @@ export default function AdminProductsPage() {
                                                 )}
                                             </div>
                                             <div className="text-xs text-gray-400">
-                                                {p.brand} · {p.category}
+                                                {sp.brand} · {sp.category}
                                             </div>
                                         </div>
                                     </div>
                                 </td>
-                                {isOps ? (
+                                {laVanHanh ? (
                                     <td className="px-3 py-3 text-center font-mono font-bold text-sky-800 whitespace-nowrap">
-                                        {p.masterStock ?? p.totalStock}
+                                        {sp.masterStock ?? sp.totalStock}
                                     </td>
                                 ) : (
                                     <td className="px-3 py-3 whitespace-nowrap">
-                                        <div className="font-extrabold text-[#d70018]">{formatCurrency(p.price)}</div>
-                                        {p.originalPrice && Number(p.originalPrice) > Number(p.price) && (
+                                        <div className="font-extrabold text-[#d70018]">
+                                            {dinhDangTienTe(sp.price)}
+                                        </div>
+                                        {sp.originalPrice && Number(sp.originalPrice) > Number(sp.price) && (
                                             <div className="text-[11px] text-gray-400 line-through">
-                                                {formatCurrency(p.originalPrice)}
+                                                {dinhDangTienTe(sp.originalPrice)}
                                             </div>
                                         )}
-                                        {p.safetyFloorPrice && (
+                                        {sp.safetyFloorPrice && (
                                             <div className="text-[10px] font-bold text-amber-700">
-                                                Giá sàn: {formatCurrency(p.safetyFloorPrice)}
+                                                Giá sàn: {dinhDangTienTe(sp.safetyFloorPrice)}
                                             </div>
                                         )}
                                     </td>
@@ -354,29 +394,29 @@ export default function AdminProductsPage() {
                                 <td className="px-3 py-3 text-center">
                                     <span
                                         className={`inline-block px-2 py-0.5 rounded-full font-mono font-bold text-xs ${
-                                            p.availableStock <= 0
+                                            sp.availableStock <= 0
                                                 ? 'bg-red-100 text-[#d70018]'
-                                                : p.availableStock <= 15
+                                                : sp.availableStock <= 15
                                                     ? 'bg-amber-100 text-amber-800'
                                                     : 'bg-emerald-100 text-emerald-700'
                                         }`}
                                     >
-                                        {p.availableStock}
+                                        {sp.availableStock}
                                     </span>
                                 </td>
                                 <td className="px-3 py-3 text-center font-mono font-semibold text-amber-700">
-                                    {p.reservedStock}
+                                    {sp.reservedStock}
                                 </td>
                                 <td className="px-3 py-3 text-center font-mono font-semibold text-gray-700">
-                                    {p.soldStock}
+                                    {sp.soldStock}
                                 </td>
                                 <td className="px-3 py-3">
                                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                        {canRestock && (
+                                        {coQuyenNhapKho && (
                                             <>
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRestock(p, 20)}
+                                                    onClick={() => xuLyNhapKho(sp, 20)}
                                                     title="Nhập nhanh 20 sản phẩm vào kho"
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer"
                                                 >
@@ -385,7 +425,7 @@ export default function AdminProductsPage() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleCustomRestock(p)}
+                                                    onClick={() => xuLyNhapKhoTuyChinh(sp)}
                                                     title="Nhập số lượng tồn kho tùy chỉnh"
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 hover:bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer"
                                                 >
@@ -393,20 +433,20 @@ export default function AdminProductsPage() {
                                                 </button>
                                             </>
                                         )}
-                                        {canManageCatalog && (
+                                        {coQuyenQuanLyDanhMuc && (
                                             <button
                                                 type="button"
-                                                onClick={() => openEditModal(p)}
+                                                onClick={() => moHopThoaiChinhSua(sp)}
                                                 title="Chỉnh sửa"
                                                 className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 cursor-pointer"
                                             >
                                                 <Pencil className="w-4 h-4" />
                                             </button>
                                         )}
-                                        {isAdmin && (
+                                        {laQuanTri && (
                                             <button
                                                 type="button"
-                                                onClick={() => handleDelete(p)}
+                                                onClick={() => xuLyXoaSanPham(sp)}
                                                 title="Ngừng kinh doanh"
                                                 className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-[#d70018] cursor-pointer"
                                             >
@@ -421,50 +461,35 @@ export default function AdminProductsPage() {
                 </table>
             </div>
 
-            {/* Modal Create / Edit Product */}
-            {modalOpen && (
+            {/* Hộp thoại thêm mới / chỉnh sửa sản phẩm */}
+            {moHopThoai && (
                 <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
                         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
                             <h2 className="text-lg font-extrabold text-gray-900">
-                                {editingProduct ? `Chỉnh sửa #${editingProduct.id}` : 'Thêm sản phẩm Flash Sale mới'}
+                                {sanPhamDangSua
+                                    ? `Chỉnh sửa #${sanPhamDangSua.id}`
+                                    : 'Thêm sản phẩm Flash Sale mới'}
                             </h2>
                             <button
                                 type="button"
-                                onClick={() => setModalOpen(false)}
+                                onClick={() => setMoHopThoai(false)}
                                 className="p-1 rounded-lg hover:bg-gray-100 cursor-pointer"
                             >
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
 
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-sm">
+                        <form onSubmit={xuLyLuuSanPham} className="p-6 space-y-4 text-sm">
                             <div>
                                 <label className="block font-bold text-gray-700 mb-1">Tên sản phẩm *</label>
                                 <input
                                     type="text"
                                     required
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
+                                    value={tenSanPham}
+                                    onChange={(e) => setTenSanPham(e.target.value)}
                                     placeholder="VD: iPhone 16 Pro 256GB Chính Hãng"
                                     className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">
-                                    Giá sàn an toàn (VNĐ){' '}
-                                    <span className="text-[11px] font-semibold text-[#d70018]">
-                                        {isAdmin ? '(Độc quyền ADMIN)' : '(Chỉ ADMIN được thay đổi)'}
-                                    </span>
-                                </label>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    value={safetyFloorPrice}
-                                    onChange={(e) => setSafetyFloorPrice(e.target.value)}
-                                    disabled={!isAdmin && Boolean(editingProduct)}
-                                    className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-amber-50/40 focus:outline-none focus:border-[#d70018] disabled:bg-gray-100 disabled:text-gray-400"
                                 />
                             </div>
 
@@ -472,12 +497,14 @@ export default function AdminProductsPage() {
                                 <div>
                                     <label className="block font-bold text-gray-700 mb-1">Danh mục *</label>
                                     <select
-                                        value={category}
-                                        onChange={(e) => setCategory(e.target.value)}
+                                        value={danhMuc}
+                                        onChange={(e) => setDanhMuc(e.target.value)}
                                         className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#d70018]"
                                     >
-                                        {PRODUCT_CATEGORIES.map((c) => (
-                                            <option key={c.name} value={c.name}>{c.name}</option>
+                                        {DANH_MUC_SAN_PHAM.map((dm) => (
+                                            <option key={dm.ten} value={dm.ten}>
+                                                {dm.ten}
+                                            </option>
                                         ))}
                                     </select>
                                 </div>
@@ -486,29 +513,12 @@ export default function AdminProductsPage() {
                                     <input
                                         type="text"
                                         required
-                                        value={brand}
-                                        onChange={(e) => setBrand(e.target.value)}
+                                        value={thuongHieu}
+                                        onChange={(e) => setThuongHieu(e.target.value)}
                                         placeholder="Apple, Samsung, LG..."
                                         className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                     />
                                 </div>
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">
-                                    Giá sàn an toàn (VNĐ){' '}
-                                    <span className="text-[11px] font-semibold text-[#d70018]">
-                                        {isAdmin ? '(Độc quyền ADMIN)' : '(Chỉ ADMIN được thay đổi)'}
-                                    </span>
-                                </label>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    value={safetyFloorPrice}
-                                    onChange={(e) => setSafetyFloorPrice(e.target.value)}
-                                    disabled={!isAdmin && Boolean(editingProduct)}
-                                    className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-amber-50/40 focus:outline-none focus:border-[#d70018] disabled:bg-gray-100 disabled:text-gray-400"
-                                />
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
@@ -518,8 +528,8 @@ export default function AdminProductsPage() {
                                         type="number"
                                         required
                                         min={1000}
-                                        value={price}
-                                        onChange={(e) => setPrice(e.target.value)}
+                                        value={giaBan}
+                                        onChange={(e) => setGiaBan(e.target.value)}
                                         className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                     />
                                 </div>
@@ -528,8 +538,8 @@ export default function AdminProductsPage() {
                                     <input
                                         type="number"
                                         min={0}
-                                        value={originalPrice}
-                                        onChange={(e) => setOriginalPrice(e.target.value)}
+                                        value={giaGoc}
+                                        onChange={(e) => setGiaGoc(e.target.value)}
                                         className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                     />
                                 </div>
@@ -539,39 +549,41 @@ export default function AdminProductsPage() {
                                 <label className="block font-bold text-gray-700 mb-1">
                                     Giá sàn an toàn (VNĐ){' '}
                                     <span className="text-[11px] font-semibold text-[#d70018]">
-                                        {isAdmin ? '(Độc quyền ADMIN)' : '(Chỉ ADMIN được thay đổi)'}
+                                        {laQuanTri ? '(Độc quyền ADMIN)' : '(Chỉ ADMIN được thay đổi)'}
                                     </span>
                                 </label>
                                 <input
                                     type="number"
                                     min={0}
-                                    value={safetyFloorPrice}
-                                    onChange={(e) => setSafetyFloorPrice(e.target.value)}
-                                    disabled={!isAdmin && Boolean(editingProduct)}
+                                    value={giaSanAnToan}
+                                    onChange={(e) => setGiaSanAnToan(e.target.value)}
+                                    disabled={!laQuanTri && Boolean(sanPhamDangSua)}
                                     className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-amber-50/40 focus:outline-none focus:border-[#d70018] disabled:bg-gray-100 disabled:text-gray-400"
                                 />
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
-                                {!editingProduct && (
+                                {!sanPhamDangSua && (
                                     <div>
-                                        <label className="block font-bold text-gray-700 mb-1">Tồn kho ban đầu *</label>
+                                        <label className="block font-bold text-gray-700 mb-1">
+                                            Tồn kho ban đầu *
+                                        </label>
                                         <input
                                             type="number"
                                             required
                                             min={1}
-                                            value={totalStock}
-                                            onChange={(e) => setTotalStock(e.target.value)}
+                                            value={tongTonKho}
+                                            onChange={(e) => setTongTonKho(e.target.value)}
                                             className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                         />
                                     </div>
                                 )}
-                                <div className={editingProduct ? 'col-span-2' : ''}>
+                                <div className={sanPhamDangSua ? 'col-span-2' : ''}>
                                     <label className="block font-bold text-gray-700 mb-1">Nhãn nổi bật</label>
                                     <input
                                         type="text"
-                                        value={badge}
-                                        onChange={(e) => setBadge(e.target.value)}
+                                        value={nhanNoiBat}
+                                        onChange={(e) => setNhanNoiBat(e.target.value)}
                                         placeholder="FLASH SALE, BÁN CHẠY, MỚI..."
                                         className="w-full h-10 px-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                     />
@@ -581,12 +593,14 @@ export default function AdminProductsPage() {
                             <div>
                                 <label className="block font-bold text-gray-700 mb-1">Hình ảnh sản phẩm</label>
                                 <select
-                                    value={imageUrl}
-                                    onChange={(e) => setImageUrl(e.target.value)}
+                                    value={duongDanAnh}
+                                    onChange={(e) => setDuongDanAnh(e.target.value)}
                                     className="w-full h-10 px-3 rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#d70018]"
                                 >
-                                    {PRESET_IMAGES.map((img) => (
-                                        <option key={img.url} value={img.url}>{img.label}</option>
+                                    {ANH_SAN_PHAM_CO_SAN.map((anh) => (
+                                        <option key={anh.duongDan} value={anh.duongDan}>
+                                            {anh.nhan}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
@@ -595,8 +609,8 @@ export default function AdminProductsPage() {
                                 <label className="block font-bold text-gray-700 mb-1">Mô tả sản phẩm</label>
                                 <textarea
                                     rows={3}
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
+                                    value={moTa}
+                                    onChange={(e) => setMoTa(e.target.value)}
                                     placeholder="Mô tả ngắn tính năng nổi bật..."
                                     className="w-full p-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#d70018]"
                                 />
@@ -605,25 +619,25 @@ export default function AdminProductsPage() {
                             <label className="flex items-center gap-2 font-semibold text-gray-800 cursor-pointer">
                                 <input
                                     type="checkbox"
-                                    checked={isFlashSale}
-                                    onChange={(e) => setIsFlashSale(e.target.checked)}
+                                    checked={laFlashSale}
+                                    onChange={(e) => setLaFlashSale(e.target.checked)}
                                     className="w-4 h-4 accent-[#d70018]"
                                 />
                                 <span>Hiển thị trong khu vực Flash Sale Giá Sốc</span>
                             </label>
 
                             <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                                <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+                                <NutBam type="button" bienThe="vien" onClick={() => setMoHopThoai(false)}>
                                     Hủy
-                                </Button>
-                                <Button
+                                </NutBam>
+                                <NutBam
                                     type="submit"
-                                    isLoading={isSaving}
-                                    disabled={isSaving}
+                                    dangTai={dangLuu}
+                                    disabled={dangLuu}
                                     className="bg-[#d70018] hover:bg-[#b30014] text-white font-bold"
                                 >
-                                    {editingProduct ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
-                                </Button>
+                                    {sanPhamDangSua ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
+                                </NutBam>
                             </div>
                         </form>
                     </div>
